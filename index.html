@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v12</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v13</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -1837,20 +1837,36 @@
       document.getElementById('exportModal').classList.add('hidden');
     }
 
-    // 對應 TabiMoney 分類到 MOZE 3.0 主/子類別
-    const mozeCategoryMap = {
-      '便利商店': { main: '飲食', sub: '點心飲料' },
-      '美食餐飲': { main: '飲食', sub: '外食' },
-      '藥妝購物': { main: '購物', sub: '美妝保養' },
-      '電器動漫': { main: '購物', sub: '3C娛樂' },
-      '交通票券': { main: '交通', sub: '大眾運輸' },
-      '住宿飯店': { main: '居住', sub: '住宿飯店' },
-      '伴手禮品': { main: '購物', sub: '伴手禮' },
-      '娛樂門票': { main: '娛樂', sub: '景點門票' },
-      '其他雜支': { main: '其他', sub: '雜支' }
-    };
+    // 依照使用者現有 MOZE 帳本設定精準對應主/子類別與帳戶
+    function getMozeCategory(receipt) {
+      if (receipt.category === '美食餐飲') {
+        const hour = receipt.time ? parseInt(receipt.time.slice(11, 13), 10) : 12;
+        if (hour >= 5 && hour < 10) return { main: '飲食', sub: '早餐' };
+        if (hour >= 10 && hour < 15) return { main: '飲食', sub: '午餐' };
+        if (hour >= 17 && hour < 22) return { main: '飲食', sub: '晚餐' };
+        if (hour >= 22 || hour < 5) return { main: '飲食', sub: '宵夜' };
+        return { main: '飲食', sub: '飲料' };
+      }
+      const map = {
+        '便利商店': { main: '飲食', sub: '零食' },
+        '藥妝購物': { main: '購物', sub: '日用雜貨' },
+        '電器動漫': { main: '購物', sub: '電子產品' },
+        '交通票券': { main: '交通', sub: '火車' },
+        '住宿飯店': { main: '老婆🍊', sub: '飯店' },
+        '伴手禮品': { main: '購物', sub: '禮物' },
+        '娛樂門票': { main: '娛樂', sub: '遊樂園' },
+        '其他雜支': { main: '其他', sub: '其他' }
+      };
+      return map[receipt.category] || { main: '其他', sub: '其他' };
+    }
 
-    // 匯出 MOZE 3.0 相容 CSV (UTF-8)
+    function getMozeAccount(payment) {
+      if (payment === '現金') return '日幣現金';
+      if (payment && payment.includes('Suica')) return 'SUICA - W';
+      return '中信ANA';
+    }
+
+    // 匯出 MOZE 3.0 相容 CSV (100% 對齊使用者的 MOZE 帳本欄位與分類)
     function exportToMozeCSV() {
       const onlyUnsynced = document.getElementById('exportOnlyUnsynced')?.checked;
       const targetList = onlyUnsynced ? receipts.filter(r => !r.syncedToApp) : receipts;
@@ -1861,11 +1877,11 @@
       }
 
       let csvContent = '\uFEFF';
-      csvContent += '帳號,幣種,記錄類型,主類別,子類別,金額,手續費,折扣,名稱,商家,日期,時間,專案,描述,標籤,對象\n';
+      csvContent += '帳戶,幣種,記錄類型,主類別,子類別,金額,手續費,折扣,名稱,商家,日期,時間,專案,描述,標籤,對象\n';
 
       targetList.forEach(r => {
-        const cat = mozeCategoryMap[r.category] || { main: '其他', sub: '雜支' };
-        const account = r.payment || '現金';
+        const cat = getMozeCategory(r);
+        const account = getMozeAccount(r.payment);
         const amount = -(Math.abs(r.totalYen || 0)); // MOZE 支出為負數
         const dtParts = (r.time || '').split('T');
         const dateStr = dtParts[0] ? dtParts[0].replace(/-/g, '/') : '';
@@ -1899,7 +1915,7 @@
           `"${r.store.replace(/"/g, '""')}"`,
           `"${dateStr}"`,
           `"${timeStr}"`,
-          '"日本旅遊"',
+          '"2026銀杏聖誕旅"',
           `"${fullDesc.replace(/"/g, '""')}"`,
           `"${tags}"`,
           '""'
