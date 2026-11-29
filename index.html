@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v5</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v6</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -262,8 +262,8 @@
                 </button>
               </div>
 
-              <!-- 明細容器 -->
-              <div id="itemsContainer" class="space-y-2 max-h-48 overflow-y-auto pr-1">
+              <!-- 明細容器 (完整展開不需內部滑動) -->
+              <div id="itemsContainer" class="space-y-2">
                 <!-- 動態插入品項 -->
               </div>
             </div>
@@ -354,8 +354,8 @@
             </div>
           </div>
 
-          <!-- 列表卡片/表格容器 -->
-          <div id="receiptsList" class="divide-y divide-slate-100 max-h-[580px] overflow-y-auto">
+          <!-- 列表卡片/表格容器 (完整展開不需內部滑動) -->
+          <div id="receiptsList" class="divide-y divide-slate-100">
             <!-- 渲染的收據卡片列表 -->
           </div>
 
@@ -1042,7 +1042,7 @@
             const errData = await response.json();
             lastErrMsg = errData.error?.message || '';
           } catch (e) {}
-          if (response.status !== 404 && response.status !== 400 && response.status !== 429 && response.status !== 403) break;
+          if (response.status === 401) break;
         }
 
         if (!response || !response.ok) {
