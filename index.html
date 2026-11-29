@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v4</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v5</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -990,6 +990,7 @@
               const n = m.name.toLowerCase();
               return m.supportedGenerationMethods?.includes('generateContent') &&
                 n.includes('gemini') &&
+                !n.includes('omni') &&
                 !n.includes('tts') &&
                 !n.includes('audio') &&
                 !n.includes('live') &&
@@ -998,12 +999,17 @@
                 !n.includes('veo') &&
                 !n.includes('robotics');
             });
-            // 優先排序最新的 flash 模型
+            // 優先排序標準穩定版 flash 模型 (排除實驗/預覽版優先)
             validModels.sort((a, b) => {
-              const aFlash = a.name.toLowerCase().includes('flash') ? 0 : 1;
-              const bFlash = b.name.toLowerCase().includes('flash') ? 0 : 1;
-              if (aFlash !== bFlash) return aFlash - bFlash;
-              return b.name.localeCompare(a.name);
+              const score = (name) => {
+                const n = name.toLowerCase();
+                let s = 0;
+                if (n.includes('flash')) s += 100;
+                if (n.includes('2.5-flash') || n.includes('2.0-flash') || n.includes('3.') || n.includes('1.5-flash')) s += 50;
+                if (n.includes('exp') || n.includes('preview') || n.includes('thinking')) s -= 30;
+                return s;
+              };
+              return score(b.name) - score(a.name);
             });
             modelsToTry = validModels.map(m => m.name); // 格式為 "models/gemini-..."
           } else {
@@ -1023,7 +1029,7 @@
         let lastStatus = 0;
         let lastErrMsg = '';
 
-        for (const fullModelName of modelsToTry.slice(0, 5)) {
+        for (const fullModelName of modelsToTry.slice(0, 10)) {
           const url = `https://generativelanguage.googleapis.com/v1beta/${fullModelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
           response = await fetch(url, {
             method: 'POST',
@@ -1036,7 +1042,7 @@
             const errData = await response.json();
             lastErrMsg = errData.error?.message || '';
           } catch (e) {}
-          if (response.status !== 404 && response.status !== 400) break;
+          if (response.status !== 404 && response.status !== 400 && response.status !== 429 && response.status !== 403) break;
         }
 
         if (!response || !response.ok) {
