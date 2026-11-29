@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v15</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v16</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -269,6 +269,12 @@
               </div>
 
               <!-- 明細容器 (完整展開不需內部滑動) -->
+              <datalist id="buyerOptions">
+                <option value="自己">
+                <option value="老婆">
+                <option value="家人">
+                <option value="朋友代買">
+              </datalist>
               <div id="itemsContainer" class="space-y-2">
                 <!-- 動態插入品項 -->
               </div>
@@ -1214,7 +1220,7 @@
         clearItemsContainer();
         if (parsed.items && Array.isArray(parsed.items) && parsed.items.length > 0) {
           parsed.items.forEach(it => {
-            addReceiptItemRow(it.name, it.qty || 1, it.price || 0, it.jpName || '');
+            addReceiptItemRow(it.name, it.qty || 1, it.price || 0, it.jpName || '', '', '');
           });
         }
 
@@ -1292,14 +1298,14 @@
       lucide.createIcons();
     }
 
-    // 動態新增品項欄位 (支援中文品名 + 日文原文)
-    function addReceiptItemRow(name = '', qty = 1, price = '', jpName = '') {
+    // 動態新增品項欄位 (支援中文品名 + 日文原文 + 購買人 + 空白備註)
+    function addReceiptItemRow(name = '', qty = 1, price = '', jpName = '', itemNote = '', buyer = '') {
       const container = document.getElementById('itemsContainer');
       const div = document.createElement('div');
       div.className = 'item-row p-2 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5';
       div.innerHTML = `
         <div class="flex items-center gap-1.5">
-          <input type="text" placeholder="品項名稱 (中文，例：焦糖布蕾冰淇淋)" value="${name}" class="item-name flex-1 text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500 font-medium">
+          <input type="text" placeholder="品項名稱 (中文，例：焦糖布蕾冰淇淋)" value="${escapeHtml(name)}" class="item-name flex-1 text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500 font-medium">
           <input type="number" min="1" placeholder="數量" value="${qty}" class="item-qty w-12 text-center text-xs px-1 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500">
           <input type="number" min="0" placeholder="日幣¥" value="${price}" oninput="sumUpItemPrices()" class="item-price w-20 text-right text-xs px-2 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500 font-mono">
           <button type="button" onclick="this.closest('.item-row').remove(); sumUpItemPrices();" class="text-slate-400 hover:text-rose-500 p-1">
@@ -1308,7 +1314,17 @@
         </div>
         <div class="flex items-center gap-1.5 text-xs text-slate-500">
           <span class="text-[10px] bg-rose-50 text-rose-600 px-1.5 py-0.5 rounded border border-rose-100 shrink-0 font-medium">🇯🇵 日文原文</span>
-          <input type="text" placeholder="收據上的日文原文 (例：オハヨー ブリュレ)" value="${jpName}" class="item-jp-name flex-1 text-[11px] font-mono px-2 py-1 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-rose-500 text-slate-600">
+          <input type="text" placeholder="收據上的日文原文 (例：オハヨー ブリュレ)" value="${escapeHtml(jpName)}" class="item-jp-name flex-1 text-[11px] font-mono px-2 py-1 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-rose-500 text-slate-600">
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <div class="flex items-center gap-1">
+            <span class="text-[10px] text-slate-400 shrink-0">👤</span>
+            <input type="text" list="buyerOptions" placeholder="購買人 (選填)" value="${escapeHtml(buyer)}" class="item-buyer w-full text-[11px] px-2 py-1 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-400 text-slate-700">
+          </div>
+          <div class="flex items-center gap-1">
+            <span class="text-[10px] text-slate-400 shrink-0">📝</span>
+            <input type="text" placeholder="品項備註 (空白)" value="${escapeHtml(itemNote)}" class="item-note w-full text-[11px] px-2 py-1 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-amber-400 text-slate-700">
+          </div>
         </div>
       `;
       container.appendChild(div);
@@ -1350,17 +1366,21 @@
       const image = currentReceiptImages[0] || document.getElementById('receiptImageData').value;
       const images = currentReceiptImages.length > 0 ? [...currentReceiptImages] : (image ? [image] : []);
 
-      // 提取品項明細 (含中文與日文)
+      // 提取品項明細 (含中文、日文、購買人與品項備註)
       const itemRows = document.querySelectorAll('.item-row');
       const items = [];
       itemRows.forEach(row => {
         const name = row.querySelector('.item-name').value.trim();
         const jpInput = row.querySelector('.item-jp-name');
         const jpName = jpInput ? jpInput.value.trim() : '';
+        const buyerInput = row.querySelector('.item-buyer');
+        const buyer = buyerInput ? buyerInput.value.trim() : '';
+        const noteInput = row.querySelector('.item-note');
+        const note = noteInput ? noteInput.value.trim() : '';
         const qty = parseInt(row.querySelector('.item-qty').value) || 1;
         const price = parseFloat(row.querySelector('.item-price').value) || 0;
         if (name || jpName) {
-          items.push({ name: name || jpName, jpName, qty, price });
+          items.push({ name: name || jpName, jpName, qty, price, buyer, note });
         }
       });
 
@@ -1430,7 +1450,7 @@
 
       clearItemsContainer();
       if (rec.items && rec.items.length > 0) {
-        rec.items.forEach(it => addReceiptItemRow(it.name, it.qty, it.price, it.jpName || ''));
+        rec.items.forEach(it => addReceiptItemRow(it.name, it.qty, it.price, it.jpName || '', it.note || '', it.buyer || ''));
       } else {
         addReceiptItemRow();
       }
@@ -1673,6 +1693,10 @@
                       <span class="text-slate-400 font-normal text-[11px]">× ${item.qty}</span>
                     </div>
                     ${item.jpName ? `<div class="text-[11px] text-slate-500 font-mono tracking-tight mt-0.5 flex items-center gap-1"><span class="text-[9px] bg-rose-50 text-rose-600 px-1 py-0.5 rounded border border-rose-100 font-sans font-semibold">日文原文</span> <span>${escapeHtml(item.jpName)}</span></div>` : ''}
+                    ${(item.buyer || item.note) ? `<div class="flex flex-wrap items-center gap-1.5 mt-1">
+                      ${item.buyer ? `<span class="text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-200 font-medium">👤 ${escapeHtml(item.buyer)}</span>` : ''}
+                      ${item.note ? `<span class="text-[10px] bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded border border-amber-200">📝 ${escapeHtml(item.note)}</span>` : ''}
+                    </div>` : ''}
                   </div>
                   <span class="font-mono font-semibold text-slate-700 whitespace-nowrap mt-0.5">¥${(item.price * item.qty).toLocaleString()}</span>
                 </div>
@@ -1938,7 +1962,9 @@
 
         const itemsLines = (r.items || []).map((i, idx) => {
           const jp = i.jpName ? ` (${i.jpName})` : '';
-          return `${idx + 1}. ${i.name}${jp} ×${i.qty} ¥${i.price}`;
+          const buyerTag = i.buyer ? ` [${i.buyer}]` : '';
+          const noteTag = i.note ? ` - ${i.note}` : '';
+          return `${idx + 1}. ${i.name}${jp} ×${i.qty} ¥${i.price}${buyerTag}${noteTag}`;
         });
 
         const descParts = [];
