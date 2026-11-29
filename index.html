@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v17</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v18</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -214,7 +214,7 @@
             <span id="formStatusBadge" class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-medium">編輯中</span>
           </div>
 
-          <form id="receiptForm" onsubmit="handleSaveReceipt(event)" class="space-y-4">
+          <form id="receiptForm" novalidate onsubmit="handleSaveReceipt(event)" class="space-y-4">
             <input type="hidden" id="editReceiptId" value="">
             <input type="hidden" id="receiptImageData" value="">
 
@@ -293,7 +293,7 @@
               </div>
               <div class="flex items-center gap-1">
                 <span class="text-sm font-bold text-rose-800">¥</span>
-                <input type="number" id="totalAmountYen" required min="0" placeholder="0" class="w-28 text-right font-bold text-lg text-rose-700 bg-white border border-rose-200 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-rose-400">
+                <input type="number" id="totalAmountYen" step="any" min="0" placeholder="0" class="w-28 text-right font-bold text-lg text-rose-700 bg-white border border-rose-200 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-rose-400">
               </div>
             </div>
 
@@ -1215,7 +1215,10 @@
         const parsed = JSON.parse(cleanJson);
 
         if (parsed.store) document.getElementById('storeName').value = parsed.store;
-        if (parsed.time) document.getElementById('receiptTime').value = parsed.time;
+        if (parsed.time) {
+          const normTime = normalizeDateTimeLocal(parsed.time);
+          if (normTime) document.getElementById('receiptTime').value = normTime;
+        }
         if (parsed.category) document.getElementById('category').value = parsed.category;
         if (parsed.payment) document.getElementById('paymentMethod').value = parsed.payment;
         document.getElementById('isTaxFree').checked = !!parsed.taxFree;
@@ -1312,7 +1315,7 @@
         <div class="flex items-center gap-1.5">
           <input type="text" placeholder="品項名稱 (中文，例：焦糖布蕾冰淇淋)" value="${escapeHtml(name)}" class="item-name flex-1 text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500 font-medium">
           <input type="number" min="1" placeholder="數量" value="${qty}" class="item-qty w-12 text-center text-xs px-1 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500">
-          <input type="number" min="0" placeholder="日幣¥" value="${price}" oninput="sumUpItemPrices()" class="item-price w-20 text-right text-xs px-2 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500 font-mono">
+          <input type="number" min="0" step="any" placeholder="日幣¥" value="${price}" oninput="sumUpItemPrices()" class="item-price w-20 text-right text-xs px-2 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500 font-mono">
           <button type="button" onclick="this.closest('.item-row').remove(); sumUpItemPrices();" class="text-slate-400 hover:text-rose-500 p-1">
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           </button>
@@ -1355,58 +1358,86 @@
       }
     }
 
+    function normalizeDateTimeLocal(str) {
+      if (!str) return '';
+      const cleaned = String(str).trim().replace(/\//g, '-').replace(' ', 'T');
+      const m = cleaned.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})/);
+      if (m) return `${m[1]}T${m[2]}`;
+      const d = new Date(str);
+      if (!isNaN(d.getTime())) {
+        return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      }
+      return '';
+    }
+
     // 儲存收據
     function handleSaveReceipt(e) {
       e.preventDefault();
-
-      const id = document.getElementById('editReceiptId').value || 'rec-' + Date.now();
-      const store = document.getElementById('storeName').value.trim();
-      const category = document.getElementById('category').value;
-      const time = document.getElementById('receiptTime').value;
-      const payment = document.getElementById('paymentMethod').value;
-      const totalYen = parseFloat(document.getElementById('totalAmountYen').value) || 0;
-      const notes = document.getElementById('receiptNotes').value.trim();
-      const taxFree = document.getElementById('isTaxFree').checked;
-      const syncedToApp = document.getElementById('syncedToApp').checked;
-      const image = currentReceiptImages[0] || document.getElementById('receiptImageData').value;
-      const images = currentReceiptImages.length > 0 ? [...currentReceiptImages] : (image ? [image] : []);
-
-      // 提取品項明細 (含中文、日文、購買人與品項備註)
-      const itemRows = document.querySelectorAll('.item-row');
-      const items = [];
-      itemRows.forEach(row => {
-        const name = row.querySelector('.item-name').value.trim();
-        const jpInput = row.querySelector('.item-jp-name');
-        const jpName = jpInput ? jpInput.value.trim() : '';
-        const buyerInput = row.querySelector('.item-buyer');
-        const buyer = buyerInput ? buyerInput.value.trim() : '';
-        const noteInput = row.querySelector('.item-note');
-        const note = noteInput ? noteInput.value.trim() : '';
-        const qty = parseInt(row.querySelector('.item-qty').value) || 1;
-        const price = parseFloat(row.querySelector('.item-price').value) || 0;
-        if (name || jpName) {
-          items.push({ name: name || jpName, jpName, qty, price, buyer, note });
+      try {
+        const id = document.getElementById('editReceiptId').value || 'rec-' + Date.now();
+        const store = document.getElementById('storeName').value.trim();
+        if (!store) {
+          alert('請先填寫「店家名稱」喔！');
+          document.getElementById('storeName').focus();
+          return;
         }
-      });
 
-      const receiptObj = { id, store, category, time, payment, totalYen, notes, taxFree, syncedToApp, image, images, items };
+        const category = document.getElementById('category').value;
+        let time = document.getElementById('receiptTime').value;
+        if (!time) {
+          const now = new Date();
+          time = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        }
+        const payment = document.getElementById('paymentMethod').value;
+        let totalYen = parseFloat(document.getElementById('totalAmountYen').value);
+        const notes = document.getElementById('receiptNotes').value.trim();
+        const taxFree = document.getElementById('isTaxFree').checked;
+        const syncedToApp = document.getElementById('syncedToApp').checked;
+        const image = currentReceiptImages[0] || document.getElementById('receiptImageData').value;
+        const images = currentReceiptImages.length > 0 ? [...currentReceiptImages] : (image ? [image] : []);
 
-      // 檢查是否為編輯舊資料
-      const existingIdx = receipts.findIndex(r => r.id === id);
-      if (existingIdx >= 0) {
-        receipts[existingIdx] = receiptObj;
-      } else {
-        receipts.unshift(receiptObj);
+        // 提取品項明細 (含中文、日文、購買人與品項備註)
+        const itemRows = document.querySelectorAll('.item-row');
+        const items = [];
+        itemRows.forEach(row => {
+          const name = row.querySelector('.item-name').value.trim();
+          const jpInput = row.querySelector('.item-jp-name');
+          const jpName = jpInput ? jpInput.value.trim() : '';
+          const buyerInput = row.querySelector('.item-buyer');
+          const buyer = buyerInput ? buyerInput.value.trim() : '';
+          const noteInput = row.querySelector('.item-note');
+          const note = noteInput ? noteInput.value.trim() : '';
+          const qty = parseInt(row.querySelector('.item-qty').value) || 1;
+          const price = parseFloat(row.querySelector('.item-price').value) || 0;
+          if (name || jpName) {
+            items.push({ name: name || jpName, jpName, qty, price, buyer, note });
+          }
+        });
+
+        if (isNaN(totalYen) || totalYen <= 0) {
+          totalYen = items.reduce((acc, it) => acc + (it.price * it.qty), 0);
+        }
+
+        const receiptObj = { id, store, category, time, payment, totalYen, notes, taxFree, syncedToApp, image, images, items };
+
+        // 檢查是否為編輯舊資料
+        const existingIdx = receipts.findIndex(r => r.id === id);
+        if (existingIdx >= 0) {
+          receipts[existingIdx] = receiptObj;
+        } else {
+          receipts.unshift(receiptObj);
+        }
+
+        saveReceiptsToStorage();
+        pushToGist(true);
+        resetReceiptForm();
+        updateDashboard();
+        renderReceiptTable();
+
+        alert('✅ 收據記帳已儲存！');
+      } catch (err) {
+        alert('❌ 儲存時發生錯誤：' + err.message);
       }
-
-      saveReceiptsToStorage();
-      pushToGist(true);
-      resetReceiptForm();
-      updateDashboard();
-      renderReceiptTable();
-
-      // 提示通知
-      alert('✅ 收據記帳已儲存！');
     }
 
     // 重設表單
@@ -1431,7 +1462,7 @@
       document.getElementById('editReceiptId').value = rec.id;
       document.getElementById('storeName').value = rec.store;
       document.getElementById('category').value = rec.category;
-      document.getElementById('receiptTime').value = rec.time;
+      document.getElementById('receiptTime').value = normalizeDateTimeLocal(rec.time);
       document.getElementById('paymentMethod').value = rec.payment;
       document.getElementById('totalAmountYen').value = rec.totalYen;
       document.getElementById('receiptNotes').value = rec.notes || '';
