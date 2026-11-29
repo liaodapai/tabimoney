@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tabimoney-cache-v1';
+const CACHE_NAME = 'tabimoney-cache-v2';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -25,12 +25,18 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+// Network-first strategy so users always get the latest updates when online
 self.addEventListener('fetch', (event) => {
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      return cachedResponse || fetch(event.request);
+    fetch(event.request).then((networkResponse) => {
+      return caches.open(CACHE_NAME).then((cache) => {
+        if (event.request.method === 'GET' && event.request.url.startsWith('http')) {
+          cache.put(event.request, networkResponse.clone()).catch(() => {});
+        }
+        return networkResponse;
+      });
     }).catch(() => {
-      return caches.match('./index.html');
+      return caches.match(event.request);
     })
   );
 });
