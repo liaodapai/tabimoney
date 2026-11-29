@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v10</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v11</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -345,12 +345,11 @@
               <span id="tableBadgeCount" class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-medium">0 筆</span>
             </div>
 
-            <!-- 搜尋與篩選 -->
-            <div class="flex items-center gap-2">
-              <div class="relative">
-                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5"></i>
-                <input type="text" id="searchInput" oninput="renderReceiptTable()" placeholder="搜尋店家或品項..." class="text-xs pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500 w-36 sm:w-44">
-              </div>
+            <!-- 搜尋與多條件篩選 (含日期、分類、狀態) -->
+            <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <select id="filterDate" onchange="renderReceiptTable()" class="text-xs px-2.5 py-1.5 border border-rose-200 bg-rose-50/50 text-rose-800 font-medium rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500">
+                <option value="all">📅 所有日期</option>
+              </select>
 
               <select id="filterCategory" onchange="renderReceiptTable()" class="text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg focus:outline-none bg-white">
                 <option value="all">所有分類</option>
@@ -364,6 +363,18 @@
                 <option value="娛樂門票">娛樂門票</option>
                 <option value="其他雜支">其他雜支</option>
               </select>
+
+              <select id="filterStatus" onchange="renderReceiptTable()" class="text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg focus:outline-none bg-white">
+                <option value="all">全部狀態</option>
+                <option value="unsynced">⬜ 未記帳到APP</option>
+                <option value="synced">✅ 已記帳到APP</option>
+                <option value="taxfree">🏷️ 僅看退稅</option>
+              </select>
+
+              <div class="relative flex-1 sm:flex-initial">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5"></i>
+                <input type="text" id="searchInput" oninput="renderReceiptTable()" placeholder="搜尋店家、品項或日文..." class="text-xs pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500 w-full sm:w-44">
+              </div>
             </div>
           </div>
 
@@ -1537,24 +1548,59 @@
       chartInstance.update();
     }
 
+    // 更新日期篩選下拉選單
+    function updateDateFilterOptions() {
+      const select = document.getElementById('filterDate');
+      if (!select) return;
+      const currentVal = select.value;
+
+      const dateMap = {};
+      receipts.forEach(r => {
+        if (!r.time) return;
+        const d = r.time.slice(0, 10);
+        if (!dateMap[d]) dateMap[d] = { count: 0, yen: 0 };
+        dateMap[d].count += 1;
+        dateMap[d].yen += (r.totalYen || 0);
+      });
+
+      const sortedDates = Object.keys(dateMap).sort((a, b) => b.localeCompare(a));
+      select.innerHTML = `<option value="all">📅 所有日期 (${receipts.length}筆)</option>` +
+        sortedDates.map(d => `<option value="${d}">${d} (${dateMap[d].count}筆 · ¥${dateMap[d].yen.toLocaleString()})</option>`).join('');
+
+      if (sortedDates.includes(currentVal)) {
+        select.value = currentVal;
+      } else {
+        select.value = 'all';
+      }
+    }
+
     // 渲染收據列表卡片
     function renderReceiptTable() {
+      updateDateFilterOptions();
       const container = document.getElementById('receiptsList');
       const emptyState = document.getElementById('emptyState');
       const search = document.getElementById('searchInput').value.trim().toLowerCase();
       const filterCat = document.getElementById('filterCategory').value;
+      const filterDate = document.getElementById('filterDate')?.value || 'all';
+      const filterStatus = document.getElementById('filterStatus')?.value || 'all';
       const rate = getExchangeRate();
 
       const filtered = receipts.filter(r => {
+        const matchDate = filterDate === 'all' || (r.time && r.time.startsWith(filterDate));
         const matchCat = filterCat === 'all' || r.category === filterCat;
+        const matchStatus = filterStatus === 'all' ||
+          (filterStatus === 'unsynced' && !r.syncedToApp) ||
+          (filterStatus === 'synced' && !!r.syncedToApp) ||
+          (filterStatus === 'taxfree' && !!r.taxFree);
         const matchSearch = !search || 
           r.store.toLowerCase().includes(search) || 
           (r.notes && r.notes.toLowerCase().includes(search)) ||
-          (r.items && r.items.some(i => i.name.toLowerCase().includes(search)));
-        return matchCat && matchSearch;
+          (r.items && r.items.some(i => i.name.toLowerCase().includes(search) || (i.jpName && i.jpName.toLowerCase().includes(search))));
+        return matchDate && matchCat && matchStatus && matchSearch;
       });
 
-      document.getElementById('tableBadgeCount').textContent = `${filtered.length} 筆`;
+      const filteredYen = filtered.reduce((acc, r) => acc + (r.totalYen || 0), 0);
+      document.getElementById('tableBadgeCount').textContent = `${filtered.length} 筆 · ¥${filteredYen.toLocaleString()}`;
 
       if (filtered.length === 0) {
         container.innerHTML = '';
