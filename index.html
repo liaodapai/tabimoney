@@ -46,48 +46,48 @@
 
   <!-- 頂部導航列 -->
   <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm backdrop-blur-md bg-white/90">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-      <div class="flex items-center space-x-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-rose-500 to-red-600 flex items-center justify-center text-white shadow-md shadow-rose-200">
-          <i data-lucide="receipt" class="w-6 h-6"></i>
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center space-x-2.5 min-w-0">
+        <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-gradient-to-tr from-rose-500 to-red-600 flex items-center justify-center text-white shadow-md shadow-rose-200 shrink-0">
+          <i data-lucide="receipt" class="w-5 h-5 sm:w-6 sm:h-6"></i>
         </div>
-        <div>
+        <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-lg text-slate-900 tracking-tight">TabiMoney 旅日記帳</h1>
-            <span class="text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200">AI收據整理</span>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney</h1>
+            <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
-          <p class="text-xs text-slate-500">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
+          <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
         </div>
       </div>
 
       <!-- 右側功能按鈕與匯率設定 -->
-      <div class="flex items-center space-x-2">
+      <div class="flex items-center space-x-1.5 sm:space-x-2 shrink-0">
         <!-- 匯率調節器 -->
-        <div class="hidden md:flex items-center bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600">
+        <div class="hidden md:flex items-center bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600 whitespace-nowrap">
           <span class="mr-1.5 font-medium">匯率 JPY→TWD:</span>
           <input type="number" id="exchangeRateInput" step="0.001" value="0.212" class="w-16 bg-white px-2 py-0.5 border border-slate-300 rounded text-center font-bold text-rose-600 focus:outline-none focus:ring-1 focus:ring-rose-500">
         </div>
 
         <!-- 雲端同步按鈕 -->
-        <button onclick="openSyncModal()" id="syncStatusBtn" class="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-medium flex items-center gap-1 transition">
-          <i data-lucide="cloud" class="w-3.5 h-3.5"></i>
+        <button onclick="openSyncModal()" id="syncStatusBtn" class="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-medium flex items-center gap-1 transition whitespace-nowrap">
+          <i data-lucide="cloud" class="w-3.5 h-3.5 shrink-0"></i>
           <span id="syncBtnText">雲端同步</span>
         </button>
 
         <!-- Gemini API Key 設定按鈕 -->
-        <button onclick="openApiKeyModal()" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-medium flex items-center gap-1 transition">
-          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+        <button onclick="openApiKeyModal()" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-medium flex items-center gap-1 transition whitespace-nowrap">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5 shrink-0"></i>
           <span id="apiKeyBtnText" class="hidden sm:inline">AI辨識設定</span>
         </button>
 
-        <button onclick="openBatchImportModal()" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium flex items-center gap-1 transition">
-          <i data-lucide="clipboard-paste" class="w-3.5 h-3.5"></i>
+        <button onclick="openBatchImportModal()" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium flex items-center gap-1 transition whitespace-nowrap">
+          <i data-lucide="clipboard-paste" class="w-3.5 h-3.5 shrink-0"></i>
           <span class="hidden sm:inline">貼上AI整理文字</span>
           <span class="sm:hidden">匯入</span>
         </button>
 
-        <button onclick="exportToCSV()" class="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-medium flex items-center gap-1 transition">
-          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+        <button onclick="exportToCSV()" class="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-medium flex items-center gap-1 transition whitespace-nowrap">
+          <i data-lucide="download" class="w-3.5 h-3.5 shrink-0"></i>
           <span class="hidden sm:inline">匯出 Excel</span>
         </button>
       </div>
@@ -702,10 +702,10 @@
       }
       if (token) {
         btnText.textContent = '已同步 ✓';
-        btn.className = 'px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-medium flex items-center gap-1 transition';
+        btn.className = 'px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-medium flex items-center gap-1 transition whitespace-nowrap';
       } else {
         btnText.textContent = '雲端同步';
-        btn.className = 'px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-medium flex items-center gap-1 transition';
+        btn.className = 'px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-medium flex items-center gap-1 transition whitespace-nowrap';
       }
     }
 
@@ -955,23 +955,22 @@
 
         const promptText = `你是一個專業的日本收據解析助理。請仔細分析這張日本收據照片，提取所有文字與金額資訊，並以嚴格的 JSON 格式回傳，格式如下：
 {
-  "store": "店家名稱 (如：セブン-イレブン 淺草雷門店、ドン・キホーテ)",
+  "store": "店家名稱 (如：LAWSON 銀座四丁目昭和通店、ドン・キホーテ)",
   "time": "YYYY-MM-DDTHH:mm",
   "category": "便利商店|美食餐飲|藥妝購物|電器動漫|交通票券|住宿飯店|伴手禮品|娛樂門票|其他雜支",
   "payment": "信用卡|Suica / PASMO|現金|PayPay",
   "totalYen": 數字,
   "items": [
-    {"name": "日文品名 (中文說明)", "qty": 1, "price": 單價日圓數字}
+    {"name": "繁體中文品名翻譯", "jpName": "收據上的日文原文", "qty": 1, "price": 單價日圓數字}
   ],
   "notes": "簡短說明"
 }
 注意：
 1. totalYen 請填寫最終含稅合計金額。
-2. items 包含收據上每一筆購買品項名稱、數量及單價日幣。
+2. items 包含收據上每一筆購買品項的繁體中文翻譯 (name)、收據日文原文 (jpName)、數量及單價日幣。
 3. 若時間看不清，可用當前日期。
 4. 只回傳純 JSON，不要包含任何 markdown 標籤或額外文字。`;
 
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
         const payload = {
           contents: [{
             parts: [
@@ -981,14 +980,48 @@
           }]
         };
 
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
+        // 依序嘗試可用的 Gemini 模型，避免單一型號 404
+        let candidateModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+        let response = null;
+        let lastStatus = 0;
 
-        if (!response.ok) {
-          throw new Error('API 請求失敗，狀態碼: ' + response.status);
+        for (const modelName of candidateModels) {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+          response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          lastStatus = response.status;
+          if (response.ok || (response.status !== 404 && response.status !== 400)) break;
+        }
+
+        // 若預設型號都 404，自動向 Google 查詢帳號目前可用的 Flash 模型
+        if (!response || response.status === 404) {
+          const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
+          if (listRes.ok) {
+            const listData = await listRes.json();
+            const avail = (listData.models || []).find(m =>
+              m.supportedGenerationMethods?.includes('generateContent') &&
+              m.name.toLowerCase().includes('flash')
+            ) || (listData.models || []).find(m =>
+              m.supportedGenerationMethods?.includes('generateContent') &&
+              m.name.toLowerCase().includes('gemini')
+            );
+            if (avail) {
+              const dynUrl = `https://generativelanguage.googleapis.com/v1beta/${avail.name}:generateContent?key=${apiKey}`;
+              response = await fetch(dynUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+              });
+              lastStatus = response.status;
+            }
+          }
+        }
+
+        if (!response || !response.ok) {
+          throw new Error('API 請求失敗，狀態碼: ' + lastStatus);
         }
 
         const resData = await response.json();
@@ -1008,7 +1041,7 @@
         clearItemsContainer();
         if (parsed.items && Array.isArray(parsed.items) && parsed.items.length > 0) {
           parsed.items.forEach(it => {
-            addReceiptItemRow(it.name, it.qty || 1, it.price || 0);
+            addReceiptItemRow(it.name, it.qty || 1, it.price || 0, it.jpName || '');
           });
         }
 
