@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney</h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v4</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -980,48 +980,67 @@
           }]
         };
 
-        // 依序嘗試可用的 Gemini 模型，避免單一型號 404
-        let candidateModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
+        // 1. 先向 Google 查詢此 API Key 目前可用的所有文字/視覺模型
+        let modelsToTry = [];
+        try {
+          const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+          if (listRes.ok) {
+            const listData = await listRes.json();
+            const validModels = (listData.models || []).filter(m => {
+              const n = m.name.toLowerCase();
+              return m.supportedGenerationMethods?.includes('generateContent') &&
+                n.includes('gemini') &&
+                !n.includes('tts') &&
+                !n.includes('audio') &&
+                !n.includes('live') &&
+                !n.includes('embedding') &&
+                !n.includes('imagen') &&
+                !n.includes('veo') &&
+                !n.includes('robotics');
+            });
+            // 優先排序最新的 flash 模型
+            validModels.sort((a, b) => {
+              const aFlash = a.name.toLowerCase().includes('flash') ? 0 : 1;
+              const bFlash = b.name.toLowerCase().includes('flash') ? 0 : 1;
+              if (aFlash !== bFlash) return aFlash - bFlash;
+              return b.name.localeCompare(a.name);
+            });
+            modelsToTry = validModels.map(m => m.name); // 格式為 "models/gemini-..."
+          } else {
+            const errJson = await listRes.json().catch(() => ({}));
+            throw new Error(`API Key 驗證失敗 (${listRes.status}): ${errJson.error?.message || '請檢查 Key 是否正確'}`);
+          }
+        } catch (listErr) {
+          if (listErr.message.includes('API Key 驗證失敗')) throw listErr;
+        }
+
+        // 備用預設型號
+        if (modelsToTry.length === 0) {
+          modelsToTry = ['models/gemini-2.5-flash', 'models/gemini-3.8-flash', 'models/gemini-2.0-flash', 'models/gemini-1.5-flash'];
+        }
+
         let response = null;
         let lastStatus = 0;
+        let lastErrMsg = '';
 
-        for (const modelName of candidateModels) {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+        for (const fullModelName of modelsToTry.slice(0, 5)) {
+          const url = `https://generativelanguage.googleapis.com/v1beta/${fullModelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
           response = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
           });
           lastStatus = response.status;
-          if (response.ok || (response.status !== 404 && response.status !== 400)) break;
-        }
-
-        // 若預設型號都 404，自動向 Google 查詢帳號目前可用的 Flash 模型
-        if (!response || response.status === 404) {
-          const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
-          if (listRes.ok) {
-            const listData = await listRes.json();
-            const avail = (listData.models || []).find(m =>
-              m.supportedGenerationMethods?.includes('generateContent') &&
-              m.name.toLowerCase().includes('flash')
-            ) || (listData.models || []).find(m =>
-              m.supportedGenerationMethods?.includes('generateContent') &&
-              m.name.toLowerCase().includes('gemini')
-            );
-            if (avail) {
-              const dynUrl = `https://generativelanguage.googleapis.com/v1beta/${avail.name}:generateContent?key=${apiKey}`;
-              response = await fetch(dynUrl, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-              });
-              lastStatus = response.status;
-            }
-          }
+          if (response.ok) break;
+          try {
+            const errData = await response.json();
+            lastErrMsg = errData.error?.message || '';
+          } catch (e) {}
+          if (response.status !== 404 && response.status !== 400) break;
         }
 
         if (!response || !response.ok) {
-          throw new Error('API 請求失敗，狀態碼: ' + lastStatus);
+          throw new Error(`API 請求失敗 (${lastStatus}): ${lastErrMsg}`);
         }
 
         const resData = await response.json();
