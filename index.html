@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v8</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v9</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -86,9 +86,10 @@
           <span class="sm:hidden">匯入</span>
         </button>
 
-        <button onclick="exportToCSV()" class="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-medium flex items-center gap-1 transition whitespace-nowrap">
+        <button onclick="openExportModal()" class="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-medium flex items-center gap-1 transition whitespace-nowrap">
           <i data-lucide="download" class="w-3.5 h-3.5 shrink-0"></i>
-          <span class="hidden sm:inline">匯出 Excel</span>
+          <span class="hidden sm:inline">匯出 MOZE / Excel</span>
+          <span class="sm:hidden">匯出</span>
         </button>
       </div>
     </div>
@@ -497,6 +498,44 @@
       <div class="flex justify-end gap-2">
         <button onclick="closeApiKeyModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium">取消</button>
         <button onclick="saveApiKey()" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-rose-200">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 匯出選項 Modal (支援 MOZE 3.0 格式) -->
+  <div id="exportModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="download" class="w-5 h-5 text-emerald-600"></i>
+          選擇匯出格式
+        </h3>
+        <button onclick="closeExportModal()" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <label class="flex items-center gap-2 p-3 rounded-xl bg-blue-50/70 border border-blue-100 cursor-pointer">
+        <input type="checkbox" id="exportOnlyUnsynced" checked class="w-4 h-4 accent-blue-600 rounded">
+        <span class="text-xs font-semibold text-blue-800">僅匯出「尚未勾選已記帳到記帳APP」的紀錄（避免重複匯入）</span>
+      </label>
+
+      <div class="space-y-2.5">
+        <button onclick="exportToMozeCSV()" class="w-full p-3.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white rounded-xl text-left shadow-md shadow-emerald-100 transition flex items-center justify-between">
+          <div>
+            <div class="text-sm font-bold">📱 匯出 MOZE 3.0 專用格式 (.csv)</div>
+            <div class="text-[11px] text-emerald-50 mt-0.5">含帳號、幣種(JPY)、主/子類別、負數金額、商家、日期時間與中文+日文描述</div>
+          </div>
+          <i data-lucide="chevron-right" class="w-5 h-5 shrink-0"></i>
+        </button>
+
+        <button onclick="exportToCSV()" class="w-full p-3.5 bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200 rounded-xl text-left transition flex items-center justify-between">
+          <div>
+            <div class="text-sm font-bold">📊 匯出一般 Excel 總表 (.csv)</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">含日圓、自動換算台幣、退稅與記帳狀態的完整明細表</div>
+          </div>
+          <i data-lucide="chevron-right" class="w-5 h-5 shrink-0 text-slate-400"></i>
+        </button>
       </div>
     </div>
   </div>
@@ -1739,26 +1778,123 @@
       alert('🎉 成功匯入記帳資料！');
     }
 
-    // 匯出 CSV (Excel 友善，含 UTF-8 BOM)
+    function openExportModal() {
+      document.getElementById('exportModal').classList.remove('hidden');
+    }
+
+    function closeExportModal() {
+      document.getElementById('exportModal').classList.add('hidden');
+    }
+
+    // 對應 TabiMoney 分類到 MOZE 3.0 主/子類別
+    const mozeCategoryMap = {
+      '便利商店': { main: '飲食', sub: '點心飲料' },
+      '美食餐飲': { main: '飲食', sub: '外食' },
+      '藥妝購物': { main: '購物', sub: '美妝保養' },
+      '電器動漫': { main: '購物', sub: '3C娛樂' },
+      '交通票券': { main: '交通', sub: '大眾運輸' },
+      '住宿飯店': { main: '居住', sub: '住宿飯店' },
+      '伴手禮品': { main: '購物', sub: '伴手禮' },
+      '娛樂門票': { main: '娛樂', sub: '景點門票' },
+      '其他雜支': { main: '其他', sub: '雜支' }
+    };
+
+    // 匯出 MOZE 3.0 相容 CSV (UTF-8)
+    function exportToMozeCSV() {
+      const onlyUnsynced = document.getElementById('exportOnlyUnsynced')?.checked;
+      const targetList = onlyUnsynced ? receipts.filter(r => !r.syncedToApp) : receipts;
+
+      if (targetList.length === 0) {
+        alert(onlyUnsynced ? '目前所有紀錄都已標記為「已記帳到記帳APP」囉！若要全部重新匯出，請取消上方勾選。' : '目前尚無記帳紀錄可供匯出');
+        return;
+      }
+
+      let csvContent = '\uFEFF';
+      csvContent += '帳號,幣種,記錄類型,主類別,子類別,金額,手續費,折扣,名稱,商家,日期,時間,專案,描述,標籤,對象\n';
+
+      targetList.forEach(r => {
+        const cat = mozeCategoryMap[r.category] || { main: '其他', sub: '雜支' };
+        const account = r.payment || '現金';
+        const amount = -(Math.abs(r.totalYen || 0)); // MOZE 支出為負數
+        const dtParts = (r.time || '').split('T');
+        const dateStr = dtParts[0] ? dtParts[0].replace(/-/g, '/') : '';
+        const timeStr = dtParts[1] ? dtParts[1].slice(0, 5) : '12:00';
+
+        const itemsDesc = (r.items || []).map(i => {
+          const jp = i.jpName ? `(${i.jpName})` : '';
+          return `${i.name}${jp} ×${i.qty} ¥${i.price}`;
+        }).join('; ');
+
+        const fullDesc = [r.notes, itemsDesc].filter(Boolean).join(' | ');
+        const tags = r.taxFree ? '退稅' : '';
+
+        const row = [
+          `"${account.replace(/"/g, '""')}"`,
+          '"JPY"',
+          '"支出"',
+          `"${cat.main}"`,
+          `"${cat.sub}"`,
+          amount,
+          0,
+          0,
+          `"${r.store.replace(/"/g, '""')}"`,
+          `"${r.store.replace(/"/g, '""')}"`,
+          `"${dateStr}"`,
+          `"${timeStr}"`,
+          '"日本旅遊"',
+          `"${fullDesc.replace(/"/g, '""')}"`,
+          `"${tags}"`,
+          '""'
+        ];
+        csvContent += row.join(',') + '\n';
+      });
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `MOZE_日本記帳匯入_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      // 若為「僅匯出未記帳」模式，貼心提示可自動標記為已記帳
+      if (onlyUnsynced) {
+        if (confirm(`✅ 已成功匯出 ${targetList.length} 筆 MOZE 格式資料！\n\n是否要順便幫您把這 ${targetList.length} 筆自動打勾標記為「✅ 已記帳到記帳APP」？`)) {
+          targetList.forEach(item => { item.syncedToApp = true; });
+          saveReceiptsToStorage();
+          pushToGist(true);
+          renderReceiptTable();
+        }
+      }
+      closeExportModal();
+    }
+
+    // 匯出一般 Excel CSV (Excel 友善，含 UTF-8 BOM)
     function exportToCSV() {
-      if (receipts.length === 0) {
-        alert('目前尚無記帳紀錄可供匯出');
+      const onlyUnsynced = document.getElementById('exportOnlyUnsynced')?.checked;
+      const targetList = onlyUnsynced ? receipts.filter(r => !r.syncedToApp) : receipts;
+
+      if (targetList.length === 0) {
+        alert(onlyUnsynced ? '目前所有紀錄都已標記為「已記帳到記帳APP」囉！若要全部匯出，請取消上方勾選。' : '目前尚無記帳紀錄可供匯出');
         return;
       }
 
       const rate = getExchangeRate();
       let csvContent = '\uFEFF'; // UTF-8 BOM
-      csvContent += '收據ID,消費時間,店家名稱,消費分類,支付方式,日圓金額(JPY),換算台幣(TWD),備註,購買明細品項\n';
+      csvContent += '收據ID,消費時間,店家名稱,消費分類,支付方式,是否退稅,已記帳到APP,日圓金額(JPY),換算台幣(TWD),備註,購買明細品項\n';
 
-      receipts.forEach(r => {
+      targetList.forEach(r => {
         const twd = Math.round(r.totalYen * rate);
-        const itemsStr = (r.items || []).map(i => `${i.name}*${i.qty}(¥${i.price})`).join('; ');
+        const itemsStr = (r.items || []).map(i => `${i.name}${i.jpName ? '(' + i.jpName + ')' : ''}*${i.qty}(¥${i.price})`).join('; ');
         const row = [
           `"${r.id}"`,
           `"${r.time}"`,
           `"${r.store.replace(/"/g, '""')}"`,
           `"${r.category}"`,
           `"${r.payment}"`,
+          `"${r.taxFree ? '是' : '否'}"`,
+          `"${r.syncedToApp ? '是' : '否'}"`,
           r.totalYen,
           twd,
           `"${(r.notes || '').replace(/"/g, '""')}"`,
@@ -1775,6 +1911,7 @@
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      closeExportModal();
     }
 
     function escapeHtml(text) {
