@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v6</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v7</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -278,6 +278,18 @@
                 <span class="text-sm font-bold text-rose-800">¥</span>
                 <input type="number" id="totalAmountYen" required min="0" placeholder="0" class="w-28 text-right font-bold text-lg text-rose-700 bg-white border border-rose-200 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-rose-400">
               </div>
+            </div>
+
+            <!-- 退稅與記帳APP同步選項 -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+              <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-emerald-50/50 cursor-pointer transition">
+                <input type="checkbox" id="isTaxFree" class="w-4 h-4 accent-emerald-600 rounded">
+                <span class="text-xs font-semibold text-slate-700">🏷️ 已辦理退稅 (Tax-Free)</span>
+              </label>
+              <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-blue-50/50 cursor-pointer transition">
+                <input type="checkbox" id="syncedToApp" class="w-4 h-4 accent-blue-600 rounded">
+                <span class="text-xs font-semibold text-slate-700">📱 已記帳到記帳APP</span>
+              </label>
             </div>
 
             <!-- 備註說明 -->
@@ -959,6 +971,7 @@
   "time": "YYYY-MM-DDTHH:mm",
   "category": "便利商店|美食餐飲|藥妝購物|電器動漫|交通票券|住宿飯店|伴手禮品|娛樂門票|其他雜支",
   "payment": "信用卡|Suica / PASMO|現金|PayPay",
+  "taxFree": false,
   "totalYen": 數字,
   "items": [
     {"name": "繁體中文品名翻譯", "jpName": "收據上的日文原文", "qty": 1, "price": 單價日圓數字}
@@ -1060,6 +1073,7 @@
         if (parsed.time) document.getElementById('receiptTime').value = parsed.time;
         if (parsed.category) document.getElementById('category').value = parsed.category;
         if (parsed.payment) document.getElementById('paymentMethod').value = parsed.payment;
+        document.getElementById('isTaxFree').checked = !!parsed.taxFree;
         if (parsed.totalYen) document.getElementById('totalAmountYen').value = parsed.totalYen;
         if (parsed.notes) document.getElementById('receiptNotes').value = parsed.notes;
 
@@ -1197,6 +1211,8 @@
       const payment = document.getElementById('paymentMethod').value;
       const totalYen = parseFloat(document.getElementById('totalAmountYen').value) || 0;
       const notes = document.getElementById('receiptNotes').value.trim();
+      const taxFree = document.getElementById('isTaxFree').checked;
+      const syncedToApp = document.getElementById('syncedToApp').checked;
       const image = document.getElementById('receiptImageData').value;
 
       // 提取品項明細 (含中文與日文)
@@ -1213,7 +1229,7 @@
         }
       });
 
-      const receiptObj = { id, store, category, time, payment, totalYen, notes, image, items };
+      const receiptObj = { id, store, category, time, payment, totalYen, notes, taxFree, syncedToApp, image, items };
 
       // 檢查是否為編輯舊資料
       const existingIdx = receipts.findIndex(r => r.id === id);
@@ -1259,6 +1275,8 @@
       document.getElementById('paymentMethod').value = rec.payment;
       document.getElementById('totalAmountYen').value = rec.totalYen;
       document.getElementById('receiptNotes').value = rec.notes || '';
+      document.getElementById('isTaxFree').checked = !!rec.taxFree;
+      document.getElementById('syncedToApp').checked = !!rec.syncedToApp;
       document.getElementById('submitBtnText').textContent = '更新此收據紀錄';
 
       const formStatus = document.getElementById('formStatusBadge');
@@ -1283,6 +1301,16 @@
 
       calculateFormTotal();
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // 直接在列表上切換「已記帳到記帳APP」勾選狀態
+    function toggleSyncedToApp(id) {
+      const idx = receipts.findIndex(r => r.id === id);
+      if (idx < 0) return;
+      receipts[idx].syncedToApp = !receipts[idx].syncedToApp;
+      saveReceiptsToStorage();
+      pushToGist(true);
+      renderReceiptTable();
     }
 
     // 刪除收據
@@ -1488,6 +1516,19 @@
           </button>
         ` : '';
 
+        const taxFreeBadge = r.taxFree ? `
+          <span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-medium bg-emerald-100 text-emerald-700 border border-emerald-200">
+            🏷️ 已退稅
+          </span>
+        ` : '';
+
+        const appCheckBtn = `
+          <button type="button" onclick="toggleSyncedToApp('${r.id}')" class="mt-2 inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-xl border transition cursor-pointer ${r.syncedToApp ? 'bg-blue-50 text-blue-700 border-blue-300 font-semibold' : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'}">
+            <input type="checkbox" ${r.syncedToApp ? 'checked' : ''} class="pointer-events-none accent-blue-600 w-3.5 h-3.5 rounded">
+            <span>${r.syncedToApp ? '✅ 已記帳到記帳APP' : '打勾：已記帳到記帳APP'}</span>
+          </button>
+        `;
+
         return `
           <div class="p-4 hover:bg-slate-50/70 transition flex flex-col space-y-2">
             <div class="flex items-start justify-between gap-3">
@@ -1499,12 +1540,14 @@
                   <div class="flex items-center gap-2 flex-wrap">
                     <h4 class="font-bold text-slate-900 text-sm">${escapeHtml(r.store)}</h4>
                     <span class="text-[11px] px-2 py-0.5 rounded-full font-medium ${catCfg.bg} ${catCfg.text} border ${catCfg.border}">${r.category}</span>
+                    ${taxFreeBadge}
                     ${imageBadge}
                   </div>
                   <div class="flex items-center gap-3 text-xs text-slate-400 mt-1">
                     <span class="flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i> ${formattedDate}</span>
                     <span class="flex items-center gap-1"><i data-lucide="credit-card" class="w-3 h-3"></i> ${r.payment}</span>
                   </div>
+                  ${appCheckBtn}
                 </div>
               </div>
 
