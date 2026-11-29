@@ -1,0 +1,1421 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="TabiMoney">
+  <meta name="theme-color" content="#E11D48">
+  <link rel="manifest" href="manifest.json">
+  <title>TabiMoney 旅日收據記帳本 | 日本旅行發票自動整理</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            jpRed: '#E11D48',
+            jpIndigo: '#1E293B',
+            sakura: '#FFF1F2',
+            matcha: '#10B981',
+            fuji: '#3B82F6',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap');
+    body {
+      font-family: 'Zen Kaku Gothic New', 'Noto Sans TC', sans-serif;
+      background: #F8FAFC;
+    }
+    .receipt-edge {
+      background: radial-gradient(circle, transparent, transparent 50%, #fff 50%, #fff 100%);
+      background-size: 16px 16px;
+    }
+  </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+  <!-- 頂部導航列 -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm backdrop-blur-md bg-white/90">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-rose-500 to-red-600 flex items-center justify-center text-white shadow-md shadow-rose-200">
+          <i data-lucide="receipt" class="w-6 h-6"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-bold text-lg text-slate-900 tracking-tight">TabiMoney 旅日記帳</h1>
+            <span class="text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200">AI收據整理</span>
+          </div>
+          <p class="text-xs text-slate-500">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
+        </div>
+      </div>
+
+      <!-- 右側功能按鈕與匯率設定 -->
+      <div class="flex items-center space-x-3">
+        <!-- 匯率調節器 -->
+        <div class="hidden sm:flex items-center bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-600">
+          <span class="mr-1.5 font-medium">匯率 JPY→TWD:</span>
+          <input type="number" id="exchangeRateInput" step="0.001" value="0.212" class="w-16 bg-white px-2 py-0.5 border border-slate-300 rounded text-center font-bold text-rose-600 focus:outline-none focus:ring-1 focus:ring-rose-500">
+        </div>
+
+        <!-- Gemini API Key 設定按鈕 -->
+        <button onclick="openApiKeyModal()" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-medium flex items-center gap-1 transition">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+          <span id="apiKeyBtnText">AI辨識設定</span>
+        </button>
+
+        <button onclick="openBatchImportModal()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium flex items-center gap-1.5 transition">
+          <i data-lucide="clipboard-paste" class="w-4 h-4"></i>
+          <span>貼上AI整理文字</span>
+        </button>
+
+        <button onclick="exportToCSV()" class="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-medium flex items-center gap-1.5 transition">
+          <i data-lucide="download" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">匯出</span> Excel/CSV
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主內容容器 -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex-1 w-full">
+    
+    <!-- 頂部統計指標卡片 -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm relative overflow-hidden">
+        <div class="flex items-center justify-between text-slate-500 mb-1">
+          <span class="text-xs font-medium">總支出 (日圓)</span>
+          <i data-lucide="japanese-yen" class="w-4 h-4 text-rose-500"></i>
+        </div>
+        <div class="text-2xl font-bold text-slate-900" id="totalYen">¥ 0</div>
+        <p class="text-xs text-rose-600 font-medium mt-1" id="totalTwd">約 NT$ 0</p>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between text-slate-500 mb-1">
+          <span class="text-xs font-medium">已記帳收據數</span>
+          <i data-lucide="file-check-2" class="w-4 h-4 text-blue-500"></i>
+        </div>
+        <div class="text-2xl font-bold text-slate-900" id="receiptCount">0 <span class="text-sm font-normal text-slate-500">筆</span></div>
+        <p class="text-xs text-slate-500 mt-1" id="itemCount">共 0 項明細品項</p>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between text-slate-500 mb-1">
+          <span class="text-xs font-medium">消費最高分類</span>
+          <i data-lucide="pie-chart" class="w-4 h-4 text-emerald-500"></i>
+        </div>
+        <div class="text-xl font-bold text-slate-900 truncate" id="topCategory">-</div>
+        <p class="text-xs text-slate-500 mt-1" id="topCategoryAmount">¥ 0</p>
+      </div>
+
+      <div class="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between text-slate-500 mb-1">
+          <span class="text-xs font-medium">單日平均消費</span>
+          <i data-lucide="calendar" class="w-4 h-4 text-amber-500"></i>
+        </div>
+        <div class="text-2xl font-bold text-slate-900" id="avgPerDay">¥ 0</div>
+        <p class="text-xs text-slate-500 mt-1" id="dateRangeText">累計 0 天紀錄</p>
+      </div>
+    </div>
+
+    <!-- 主要操作區：左右兩欄 -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      
+      <!-- 左欄：拍照上傳收據 / 解析確認表單 (佔 5 欄) -->
+      <div class="lg:col-span-5 space-y-5">
+        
+        <!-- 上傳收據卡片 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="font-bold text-slate-900 flex items-center gap-2">
+              <i data-lucide="camera" class="w-5 h-5 text-rose-600"></i>
+              收據拍照上傳 / 解析
+            </h2>
+            <span class="text-xs text-slate-400">支援手機拍照與相簿</span>
+          </div>
+
+          <!-- 拖放與點擊區域 -->
+          <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-rose-400 hover:bg-rose-50/40 rounded-xl p-5 text-center cursor-pointer transition flex flex-col items-center justify-center relative min-h-[170px] bg-slate-50">
+            <input type="file" id="receiptFileInput" accept="image/*" capture="environment" class="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10">
+            
+            <div id="uploadPrompt" class="flex flex-col items-center space-y-2 pointer-events-none">
+              <div class="w-12 h-12 rounded-full bg-white shadow-sm flex items-center justify-center text-rose-500 border border-slate-200">
+                <i data-lucide="image-plus" class="w-6 h-6"></i>
+              </div>
+              <p class="text-sm font-semibold text-slate-700">點擊拍照或拖曳收據照片</p>
+              <p class="text-xs text-slate-400">支援 7-11、全家、唐吉訶德、松屋、藥妝等各類日本收據</p>
+            </div>
+
+            <!-- 預覽影像 (初始隱藏) -->
+            <div id="imagePreviewContainer" class="hidden w-full relative z-20">
+              <img id="imagePreview" src="" alt="收據預覽" class="max-h-56 mx-auto rounded-lg shadow-sm border border-slate-200 object-contain">
+              <button onclick="clearImagePreview(event)" class="absolute top-2 right-2 bg-slate-900/70 hover:bg-slate-900 text-white rounded-full p-1.5 transition">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- AI 辨識操作按鈕 -->
+          <div id="aiActionContainer" class="hidden mt-3 p-3 bg-rose-50/70 border border-rose-200 rounded-xl flex items-center justify-between">
+            <div>
+              <span class="text-xs font-bold text-slate-800 flex items-center gap-1">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-rose-500"></i> AI 辨識已就緒
+              </span>
+              <p class="text-[11px] text-slate-400">一鍵提取店家、時間與品項清單</p>
+            </div>
+            <button type="button" onclick="triggerGeminiOcr()" id="btnStartOcr" class="px-3 py-1.5 bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-600 hover:to-red-700 text-white rounded-lg text-xs font-semibold shadow-sm flex items-center gap-1.5 transition">
+              <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+              <span id="ocrBtnText">開始 AI 辨識</span>
+            </button>
+          </div>
+
+          <!-- 快速樣本按鈕（供立即體驗） -->
+          <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+            <span>沒手邊收據？試試範例：</span>
+            <div class="flex gap-1.5">
+              <button onclick="loadSampleReceipt('convenience')" class="px-2 py-1 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 rounded text-slate-600 transition">7-Eleven</button>
+              <button onclick="loadSampleReceipt('matsuya')" class="px-2 py-1 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 rounded text-slate-600 transition">松屋丼飯</button>
+              <button onclick="loadSampleReceipt('donki')" class="px-2 py-1 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 rounded text-slate-600 transition">唐吉訶德</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 收據整理編輯表單 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-bold text-slate-900 flex items-center gap-2 text-sm">
+              <i data-lucide="edit-3" class="w-4 h-4 text-rose-500"></i>
+              確認收據明細與金額
+            </h3>
+            <span id="formStatusBadge" class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-medium">編輯中</span>
+          </div>
+
+          <form id="receiptForm" onsubmit="handleSaveReceipt(event)" class="space-y-4">
+            <input type="hidden" id="editReceiptId" value="">
+            <input type="hidden" id="receiptImageData" value="">
+
+            <div class="grid grid-cols-2 gap-3">
+              <div class="col-span-2 sm:col-span-1">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">店家名稱 (店舗名) *</label>
+                <div class="relative">
+                  <input type="text" id="storeName" required placeholder="例：セブン-イレブン 淺草雷門店" class="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                </div>
+              </div>
+
+              <div class="col-span-2 sm:col-span-1">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">消費分類 *</label>
+                <select id="category" class="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none bg-white">
+                  <option value="便利商店">🏪 便利商店 (コンビニ)</option>
+                  <option value="美食餐飲">🍜 美食餐飲 (グルメ・外食)</option>
+                  <option value="藥妝購物">💄 藥妝購物 (ドラッグストア)</option>
+                  <option value="電器動漫">🎮 電器動漫 (家電・ホビー)</option>
+                  <option value="交通票券">🚆 交通票券 (電車・バス・新幹線)</option>
+                  <option value="住宿飯店">🏨 住宿飯店 (ホテル)</option>
+                  <option value="伴手禮品">🎁 伴手禮品 (お土産)</option>
+                  <option value="娛樂門票">🎟️ 娛樂門票 (テーマパーク)</option>
+                  <option value="其他雜支">📦 其他雜支 (その他)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">消費日期與時間 *</label>
+                <input type="datetime-local" id="receiptTime" required class="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none">
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">支付方式</label>
+                <select id="paymentMethod" class="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none bg-white">
+                  <option value="信用卡">💳 信用卡 / Apple Pay</option>
+                  <option value="Suica / PASMO">🐧 交通卡 (Suica / PASMO / ICOCA)</option>
+                  <option value="現金">💴 現金 (Cash)</option>
+                  <option value="PayPay">📱 PayPay / 掃碼支付</option>
+                </select>
+              </div>
+            </div>
+
+            <!-- 品項清單明細動態表 -->
+            <div class="pt-2 border-t border-slate-100">
+              <div class="flex items-center justify-between mb-2">
+                <label class="text-xs font-bold text-slate-800">購買明細列表 (品項 / 數量 / 金額)</label>
+                <button type="button" onclick="addReceiptItemRow()" class="text-xs text-rose-600 hover:text-rose-700 font-semibold flex items-center gap-1">
+                  <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> 新增品項
+                </button>
+              </div>
+
+              <!-- 明細容器 -->
+              <div id="itemsContainer" class="space-y-2 max-h-48 overflow-y-auto pr-1">
+                <!-- 動態插入品項 -->
+              </div>
+            </div>
+
+            <!-- 總計計算 -->
+            <div class="bg-rose-50/70 p-3 rounded-xl border border-rose-100 flex items-center justify-between">
+              <div>
+                <span class="text-xs text-rose-800 font-semibold">總金額 (含稅 JPY)</span>
+                <div class="text-xs text-slate-500">自動換算約 <span id="formConvertedTwd" class="font-bold text-rose-600">NT$ 0</span></div>
+              </div>
+              <div class="flex items-center gap-1">
+                <span class="text-sm font-bold text-rose-800">¥</span>
+                <input type="number" id="totalAmountYen" required min="0" placeholder="0" class="w-28 text-right font-bold text-lg text-rose-700 bg-white border border-rose-200 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-rose-400">
+              </div>
+            </div>
+
+            <!-- 備註說明 -->
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">備註 / 旅遊標籤 (選填)</label>
+              <input type="text" id="receiptNotes" placeholder="例：晴空塔伴手禮、退稅5%、宵夜" class="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none">
+            </div>
+
+            <!-- 送出按鈕 -->
+            <div class="flex gap-2 pt-2">
+              <button type="button" onclick="resetReceiptForm()" class="w-1/3 py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition">
+                清空重填
+              </button>
+              <button type="submit" class="w-2/3 py-2.5 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-rose-200 transition flex items-center justify-center gap-1.5">
+                <i data-lucide="check" class="w-4 h-4"></i>
+                <span id="submitBtnText">儲存這筆記帳</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+      </div>
+
+      <!-- 右欄：統計圖表 & 記帳明細列表 (佔 7 欄) -->
+      <div class="lg:col-span-7 space-y-5">
+        
+        <!-- 圖表分析區 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-bold text-slate-900 flex items-center gap-2 text-sm">
+              <i data-lucide="bar-chart-2" class="w-4 h-4 text-rose-500"></i>
+              支出分析圖表
+            </h3>
+            <div class="flex bg-slate-100 p-0.5 rounded-lg text-xs">
+              <button onclick="toggleChartType('category')" id="tabBtnCategory" class="px-2.5 py-1 rounded-md font-medium bg-white text-slate-800 shadow-xs">分類佔比</button>
+              <button onclick="toggleChartType('daily')" id="tabBtnDaily" class="px-2.5 py-1 rounded-md font-medium text-slate-500 hover:text-slate-800">每日趨勢</button>
+            </div>
+          </div>
+          <div class="h-56 relative">
+            <canvas id="expenseChart"></canvas>
+          </div>
+        </div>
+
+        <!-- 記帳紀錄列表 -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+                <i data-lucide="receipt-text" class="w-4 h-4 text-rose-500"></i>
+                收據記帳明細
+              </h3>
+              <span id="tableBadgeCount" class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-medium">0 筆</span>
+            </div>
+
+            <!-- 搜尋與篩選 -->
+            <div class="flex items-center gap-2">
+              <div class="relative">
+                <i data-lucide="search" class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5"></i>
+                <input type="text" id="searchInput" oninput="renderReceiptTable()" placeholder="搜尋店家或品項..." class="text-xs pl-8 pr-3 py-1.5 border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500 w-36 sm:w-44">
+              </div>
+
+              <select id="filterCategory" onchange="renderReceiptTable()" class="text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg focus:outline-none bg-white">
+                <option value="all">所有分類</option>
+                <option value="便利商店">便利商店</option>
+                <option value="美食餐飲">美食餐飲</option>
+                <option value="藥妝購物">藥妝購物</option>
+                <option value="電器動漫">電器動漫</option>
+                <option value="交通票券">交通票券</option>
+                <option value="住宿飯店">住宿飯店</option>
+                <option value="伴手禮品">伴手禮品</option>
+                <option value="娛樂門票">娛樂門票</option>
+                <option value="其他雜支">其他雜支</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- 列表卡片/表格容器 -->
+          <div id="receiptsList" class="divide-y divide-slate-100 max-h-[580px] overflow-y-auto">
+            <!-- 渲染的收據卡片列表 -->
+          </div>
+
+          <!-- 無資料狀態 -->
+          <div id="emptyState" class="p-12 text-center hidden">
+            <div class="w-16 h-16 bg-rose-50 text-rose-400 rounded-full flex items-center justify-center mx-auto mb-3">
+              <i data-lucide="inbox" class="w-8 h-8"></i>
+            </div>
+            <h4 class="font-bold text-slate-800 text-sm">尚無收據紀錄</h4>
+            <p class="text-xs text-slate-400 mt-1 max-w-sm mx-auto">點擊左側拍照上傳收據照片、使用範例收據，或是將 AI 整理的文字一鍵貼上匯入！</p>
+          </div>
+        </div>
+
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- 批次貼上匯入 Modal -->
+  <div id="batchImportModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="clipboard-paste" class="w-5 h-5 text-rose-500"></i>
+          貼上 AI 整理的收據資料
+        </h3>
+        <button onclick="closeBatchImportModal()" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-500 leading-relaxed">
+        將我在對話中整理給你的收據內容（JSON 或結構化文字）直接貼在下方，系統會自動辨識並快速匯入成正式記帳：
+      </p>
+
+      <textarea id="importTextarea" rows="8" placeholder="例如：
+店家：セブン-イレブン 淺草雷門店
+時間：2026-11-29 14:30
+分類：便利商店
+金額：1480
+品項：
+- 綠茶 150
+- 炸雞 230
+- 飯糰 200
+- 泡麵 450
+- 伴手禮草莓生乳捲 450
+支付：信用卡" class="w-full text-xs font-mono p-3 border border-slate-300 rounded-xl focus:ring-2 focus:ring-rose-500 focus:outline-none"></textarea>
+
+      <div class="flex justify-end gap-2">
+        <button onclick="closeBatchImportModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium">取消</button>
+        <button onclick="parseAndImportText()" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-rose-200">立即辨識匯入</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gemini API Key Modal -->
+  <div id="apiKeyModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="key" class="w-5 h-5 text-rose-500"></i>
+          Google Gemini AI 設定
+        </h3>
+        <button onclick="closeApiKeyModal()" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-500 leading-relaxed">
+        若要在網頁端直接拍照並自動讀取收據，請輸入您的免費 Google Gemini API Key。您的 Key 僅保存在手機本機瀏覽器中，絕不上傳他人伺服器：
+      </p>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">Gemini API Key</label>
+        <input type="password" id="geminiApiKeyInput" placeholder="AIzaSy..." class="w-full text-xs font-mono px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-rose-500 focus:outline-none">
+        <p class="text-[11px] text-slate-400 mt-1.5 flex items-center justify-between">
+          <span>可在 Google AI Studio 免費申請</span>
+          <a href="https://aistudio.google.com/app/apikey" target="_blank" class="text-rose-600 underline">前往申請 Key →</a>
+        </p>
+      </div>
+
+      <div class="bg-rose-50 p-3 rounded-xl border border-rose-100 text-xs text-rose-700">
+        💡 <strong>不用 API Key 也可以：</strong>您也可以直接把收據照片傳給對話框中的 AI，由我幫您辨識整理後一鍵匯入！
+      </div>
+
+      <div class="flex justify-end gap-2">
+        <button onclick="closeApiKeyModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium">取消</button>
+        <button onclick="saveApiKey()" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-rose-200">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 查看原始收據 Modal -->
+  <div id="viewImageModal" class="fixed inset-0 bg-slate-900/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-xl w-full p-4 relative max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <h4 id="viewImageTitle" class="text-sm font-bold text-slate-800">收據原圖</h4>
+        <button onclick="closeViewImageModal()" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="flex-1 overflow-auto py-3 text-center">
+        <img id="viewImageTarget" src="" alt="收據原圖" class="max-h-[70vh] mx-auto rounded-lg shadow-sm">
+      </div>
+    </div>
+  </div>
+
+  <footer class="bg-white border-t border-slate-200 py-4 mt-8 text-center text-xs text-slate-400">
+    <p>TabiMoney 日本旅行收據記帳本 · 資料保存在您的瀏覽器中，安全私密 · 搭配 AI 自動辨識整理</p>
+  </footer>
+
+  <!-- 應用程式邏輯 Script -->
+  <script>
+    // 預設資料儲存 key
+    const STORAGE_KEY = 'tabimoney_japan_receipts_v1';
+    let receipts = [];
+    let currentChartType = 'category';
+    let chartInstance = null;
+
+    // 分類圖示與樣式對應
+    const categoryConfig = {
+      '便利商店': { icon: 'shopping-bag', bg: 'bg-amber-100', text: 'text-amber-700', border: 'border-amber-200' },
+      '美食餐飲': { icon: 'utensils', bg: 'bg-rose-100', text: 'text-rose-700', border: 'border-rose-200' },
+      '藥妝購物': { icon: 'heart-pulse', bg: 'bg-pink-100', text: 'text-pink-700', border: 'border-pink-200' },
+      '電器動漫': { icon: 'gamepad-2', bg: 'bg-indigo-100', text: 'text-indigo-700', border: 'border-indigo-200' },
+      '交通票券': { icon: 'train', bg: 'bg-blue-100', text: 'text-blue-700', border: 'border-blue-200' },
+      '住宿飯店': { icon: 'bed-double', bg: 'bg-purple-100', text: 'text-purple-700', border: 'border-purple-200' },
+      '伴手禮品': { icon: 'gift', bg: 'bg-orange-100', text: 'text-orange-700', border: 'border-orange-200' },
+      '娛樂門票': { icon: 'ticket', bg: 'bg-teal-100', text: 'text-teal-700', border: 'border-teal-200' },
+      '其他雜支': { icon: 'receipt', bg: 'bg-slate-100', text: 'text-slate-700', border: 'border-slate-200' }
+    };
+
+    // 初始載入
+    window.addEventListener('DOMContentLoaded', async () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      }
+      initChart();
+      await loadReceiptsFromStorage();
+      updateApiKeyStatusUI();
+      initDefaultDateTime();
+      updateDashboard();
+      renderReceiptTable();
+      setupEventListeners();
+      lucide.createIcons();
+    });
+
+    function initDefaultDateTime() {
+      const now = new Date();
+      const localISO = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      document.getElementById('receiptTime').value = localISO;
+    }
+
+    function setupEventListeners() {
+      // 匯率變動時更新儀表板折算
+      document.getElementById('exchangeRateInput').addEventListener('input', () => {
+        updateDashboard();
+        renderReceiptTable();
+        calculateFormTotal();
+      });
+
+      // 總金額變更時換算
+      document.getElementById('totalAmountYen').addEventListener('input', calculateFormTotal);
+
+      // 檔案上傳事件
+      const fileInput = document.getElementById('receiptFileInput');
+      fileInput.addEventListener('change', handleFileSelect);
+    }
+
+    // 載入與儲存 LocalStorage
+    async function loadReceiptsFromStorage() {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        try {
+          receipts = JSON.parse(saved);
+        } catch (e) {
+          receipts = [];
+        }
+      }
+
+      // 自動從伺服器同步最新的收據紀錄 (例如 AI 剛剛為您辨識存入的)
+      try {
+        const res = await fetch('./receipts.json?t=' + Date.now());
+        if (res.ok) {
+          const serverData = await res.json();
+          if (Array.isArray(serverData)) {
+            serverData.forEach(item => {
+              const existingIdx = receipts.findIndex(r => r.id === item.id);
+              if (existingIdx >= 0) {
+                receipts[existingIdx] = item;
+              } else {
+                receipts.unshift(item);
+              }
+            });
+            saveReceiptsToStorage();
+          }
+        }
+      } catch (err) {
+        // 離線時保持使用 LocalStorage
+      }
+
+      // 若完全無紀錄，加入幾筆精美範例資料供使用者觀看效果
+      if (!receipts || receipts.length === 0) {
+        receipts = [
+          {
+            id: 'sample-1',
+            store: 'セブン-イレブン 淺草雷門前店',
+            category: '便利商店',
+            time: '2026-11-28T21:40',
+            payment: 'Suica / PASMO',
+            totalYen: 1480,
+            notes: '宵夜炸雞與翌日早餐',
+            image: '',
+            items: [
+              { name: 'ななチキ (炸雞)', qty: 1, price: 240 },
+              { name: '天然水 550ml', qty: 2, price: 240 },
+              { name: '生乳厚蛋糕生ロール', qty: 1, price: 380 },
+              { name: '鮭魚飯糰 (紅鮭)', qty: 2, price: 360 },
+              { name: '午後紅茶 檸檬', qty: 1, price: 260 }
+            ]
+          },
+          {
+            id: 'sample-2',
+            store: '松屋 涉谷店 (Matsuya)',
+            category: '美食餐飲',
+            time: '2026-11-29T12:30',
+            payment: '信用卡',
+            totalYen: 1980,
+            notes: '午餐牛肉飯套餐加蔥蛋',
+            image: '',
+            items: [
+              { name: '牛めし並盛 (牛丼中碗)', qty: 2, price: 800 },
+              { name: '生野菜半熟卵セット', qty: 2, price: 380 },
+              { name: '豚汁變更', qty: 2, price: 400 },
+              { name: '生啤酒 (グラスビール)', qty: 1, price: 400 }
+            ]
+          },
+          {
+            id: 'sample-3',
+            store: 'ドン・キホーテ 道頓堀店 (Donki)',
+            category: '藥妝購物',
+            time: '2026-11-27T16:15',
+            payment: '信用卡',
+            totalYen: 12580,
+            notes: '免稅退稅品、合利他命與護唇膏',
+            image: '',
+            items: [
+              { name: 'アリナミン EX PLUS 270錠', qty: 2, price: 10560 },
+              { name: 'DHC 橄欖護唇膏', qty: 3, price: 1470 },
+              { name: 'KitKat 濃抹茶巧克力', qty: 1, price: 550 }
+            ]
+          }
+        ];
+        saveReceiptsToStorage();
+      }
+    }
+
+    function saveReceiptsToStorage() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(receipts));
+    }
+
+    function getExchangeRate() {
+      const val = parseFloat(document.getElementById('exchangeRateInput').value);
+      return isNaN(val) || val <= 0 ? 0.212 : val;
+    }
+
+    function calculateFormTotal() {
+      const yen = parseFloat(document.getElementById('totalAmountYen').value) || 0;
+      const rate = getExchangeRate();
+      const twd = Math.round(yen * rate);
+      document.getElementById('formConvertedTwd').textContent = `NT$ ${twd.toLocaleString()}`;
+    }
+
+    // API Key 相關常數
+    const GEMINI_API_KEY_STORAGE = 'tabimoney_gemini_api_key';
+
+    function openApiKeyModal() {
+      const currentKey = localStorage.getItem(GEMINI_API_KEY_STORAGE) || '';
+      document.getElementById('geminiApiKeyInput').value = currentKey;
+      document.getElementById('apiKeyModal').classList.remove('hidden');
+    }
+
+    function closeApiKeyModal() {
+      document.getElementById('apiKeyModal').classList.add('hidden');
+    }
+
+    function saveApiKey() {
+      const key = document.getElementById('geminiApiKeyInput').value.trim();
+      if (key) {
+        localStorage.setItem(GEMINI_API_KEY_STORAGE, key);
+        alert('✅ Gemini API Key 已儲存！拍照後點擊「開始 AI 辨識」即可自動解析');
+      } else {
+        localStorage.removeItem(GEMINI_API_KEY_STORAGE);
+        alert('已清除 API Key');
+      }
+      updateApiKeyStatusUI();
+      closeApiKeyModal();
+    }
+
+    function updateApiKeyStatusUI() {
+      const key = localStorage.getItem(GEMINI_API_KEY_STORAGE);
+      const btnText = document.getElementById('apiKeyBtnText');
+      if (btnText) {
+        btnText.textContent = key ? 'AI辨識 (已啟用)' : 'AI辨識設定';
+      }
+    }
+
+    // 處理圖片上傳
+    function handleFileSelect(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const base64Data = event.target.result;
+        document.getElementById('imagePreview').src = base64Data;
+        document.getElementById('imagePreviewContainer').classList.remove('hidden');
+        document.getElementById('aiActionContainer').classList.remove('hidden');
+        document.getElementById('uploadPrompt').classList.add('hidden');
+        document.getElementById('receiptImageData').value = base64Data;
+
+        // 若有 API Key，自動嘗試觸發或提示
+        const key = localStorage.getItem(GEMINI_API_KEY_STORAGE);
+        const formStatus = document.getElementById('formStatusBadge');
+        if (key) {
+          formStatus.textContent = '照片就緒，請點擊「開始 AI 辨識」';
+          formStatus.className = 'text-xs bg-rose-100 text-rose-700 px-2 py-0.5 rounded font-medium';
+        } else {
+          formStatus.textContent = '已載入照片，可手動填寫或點擊設定啟用AI';
+          formStatus.className = 'text-xs bg-slate-100 text-slate-700 px-2 py-0.5 rounded font-medium';
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearImagePreview(e) {
+      if (e) e.stopPropagation();
+      document.getElementById('receiptFileInput').value = '';
+      document.getElementById('imagePreview').src = '';
+      document.getElementById('imagePreviewContainer').classList.add('hidden');
+      document.getElementById('aiActionContainer').classList.add('hidden');
+      document.getElementById('uploadPrompt').classList.remove('hidden');
+      document.getElementById('receiptImageData').value = '';
+    }
+
+    // 呼叫 Gemini API 進行多模態辨識
+    async function triggerGeminiOcr() {
+      const imageBase64 = document.getElementById('receiptImageData').value;
+      if (!imageBase64) {
+        alert('請先拍照或選取收據照片！');
+        return;
+      }
+
+      let apiKey = localStorage.getItem(GEMINI_API_KEY_STORAGE);
+      if (!apiKey) {
+        openApiKeyModal();
+        return;
+      }
+
+      const btn = document.getElementById('btnStartOcr');
+      const btnText = document.getElementById('ocrBtnText');
+      const oldText = btnText.textContent;
+      btn.disabled = true;
+      btnText.textContent = 'AI 解析中...';
+
+      try {
+        const rawBase64 = imageBase64.replace(/^data:image\/[a-zA-Z]+;base64,/, '');
+        const mimeMatch = imageBase64.match(/^data:(image\/[a-zA-Z]+);base64,/);
+        const mimeType = mimeMatch ? mimeMatch[1] : 'image/jpeg';
+
+        const promptText = `你是一個專業的日本收據解析助理。請仔細分析這張日本收據照片，提取所有文字與金額資訊，並以嚴格的 JSON 格式回傳，格式如下：
+{
+  "store": "店家名稱 (如：セブン-イレブン 淺草雷門店、ドン・キホーテ)",
+  "time": "YYYY-MM-DDTHH:mm",
+  "category": "便利商店|美食餐飲|藥妝購物|電器動漫|交通票券|住宿飯店|伴手禮品|娛樂門票|其他雜支",
+  "payment": "信用卡|Suica / PASMO|現金|PayPay",
+  "totalYen": 數字,
+  "items": [
+    {"name": "日文品名 (中文說明)", "qty": 1, "price": 單價日圓數字}
+  ],
+  "notes": "簡短說明"
+}
+注意：
+1. totalYen 請填寫最終含稅合計金額。
+2. items 包含收據上每一筆購買品項名稱、數量及單價日幣。
+3. 若時間看不清，可用當前日期。
+4. 只回傳純 JSON，不要包含任何 markdown 標籤或額外文字。`;
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`;
+        const payload = {
+          contents: [{
+            parts: [
+              { inline_data: { mime_type: mimeType, data: rawBase64 } },
+              { text: promptText }
+            ]
+          }]
+        };
+
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (!response.ok) {
+          throw new Error('API 請求失敗，狀態碼: ' + response.status);
+        }
+
+        const resData = await response.json();
+        const candidate = resData.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!candidate) throw new Error('未能取得 AI 回應內容');
+
+        const cleanJson = candidate.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```$/i, '').trim();
+        const parsed = JSON.parse(cleanJson);
+
+        if (parsed.store) document.getElementById('storeName').value = parsed.store;
+        if (parsed.time) document.getElementById('receiptTime').value = parsed.time;
+        if (parsed.category) document.getElementById('category').value = parsed.category;
+        if (parsed.payment) document.getElementById('paymentMethod').value = parsed.payment;
+        if (parsed.totalYen) document.getElementById('totalAmountYen').value = parsed.totalYen;
+        if (parsed.notes) document.getElementById('receiptNotes').value = parsed.notes;
+
+        clearItemsContainer();
+        if (parsed.items && Array.isArray(parsed.items) && parsed.items.length > 0) {
+          parsed.items.forEach(it => {
+            addReceiptItemRow(it.name, it.qty || 1, it.price || 0);
+          });
+        }
+
+        calculateFormTotal();
+        const formStatus = document.getElementById('formStatusBadge');
+        formStatus.textContent = '✨ AI 辨識完成！';
+        formStatus.className = 'text-xs bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded font-medium';
+        alert('🎉 辨識成功！已自動填入店家、時間、品項明細與金額。');
+      } catch (err) {
+        alert('辨識遇到問題：' + err.message + '\n\n💡 提示：您也可以直接把收據照片傳給我（此聊天室），我直接幫您整理！');
+      } finally {
+        btn.disabled = false;
+        btnText.textContent = oldText;
+      }
+    }
+
+    // 自動依據圖片給予合理建議與解析
+    function autoSuggestFromImage(filename) {
+      // 提示使用者
+      const formStatus = document.getElementById('formStatusBadge');
+      formStatus.textContent = '已載入照片，請確認明細';
+      formStatus.className = 'text-xs bg-rose-100 text-rose-700 px-2 py-0.5 rounded font-medium';
+
+      if (!document.getElementById('storeName').value) {
+        document.getElementById('storeName').value = '日本商店 (待辨識)';
+      }
+      if (document.getElementById('itemsContainer').children.length === 0) {
+        addReceiptItemRow('品項 1', 1, 0);
+      }
+    }
+
+    // 載入預設樣本
+    function loadSampleReceipt(type) {
+      resetReceiptForm();
+      const now = new Date();
+      const timeStr = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      document.getElementById('receiptTime').value = timeStr;
+
+      if (type === 'convenience') {
+        document.getElementById('storeName').value = 'LAWSON 新宿東口店';
+        document.getElementById('category').value = '便利商店';
+        document.getElementById('paymentMethod').value = 'Suica / PASMO';
+        document.getElementById('receiptNotes').value = '購買宵夜炸雞與甜點';
+        
+        clearItemsContainer();
+        addReceiptItemRow('からあげクン (炸雞球)', 1, 260);
+        addReceiptItemRow('Uchi Café 瑞士捲', 1, 210);
+        addReceiptItemRow('綾鷹 綠茶 600ml', 1, 160);
+        document.getElementById('totalAmountYen').value = 630;
+      } else if (type === 'matsuya') {
+        document.getElementById('storeName').value = '松屋 上野店';
+        document.getElementById('category').value = '美食餐飲';
+        document.getElementById('paymentMethod').value = '信用卡';
+        document.getElementById('receiptNotes').value = '上野阿美橫丁晚餐';
+
+        clearItemsContainer();
+        addReceiptItemRow('蔥香鹽味豬肉丼大盛', 1, 780);
+        addReceiptItemRow('特製味噌湯', 1, 120);
+        addReceiptItemRow('半熟溫泉蛋', 1, 100);
+        document.getElementById('totalAmountYen').value = 1000;
+      } else if (type === 'donki') {
+        document.getElementById('storeName').value = 'MEGA 唐吉訶德 澀谷本店';
+        document.getElementById('category').value = '藥妝購物';
+        document.getElementById('paymentMethod').value = '信用卡';
+        document.getElementById('receiptNotes').value = '免稅品伴手禮採購';
+
+        clearItemsContainer();
+        addReceiptItemRow('EVE 白兔牌止痛藥 40錠', 2, 1980);
+        addReceiptItemRow('休足時間 18枚入', 3, 2100);
+        addReceiptItemRow('一蘭拉麵 5食包裝', 2, 4320);
+        document.getElementById('totalAmountYen').value = 8400;
+      }
+
+      calculateFormTotal();
+      lucide.createIcons();
+    }
+
+    // 動態新增品項欄位 (支援中文品名 + 日文原文)
+    function addReceiptItemRow(name = '', qty = 1, price = '', jpName = '') {
+      const container = document.getElementById('itemsContainer');
+      const div = document.createElement('div');
+      div.className = 'item-row p-2 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5';
+      div.innerHTML = `
+        <div class="flex items-center gap-1.5">
+          <input type="text" placeholder="品項名稱 (中文，例：焦糖布蕾冰淇淋)" value="${name}" class="item-name flex-1 text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500 font-medium">
+          <input type="number" min="1" placeholder="數量" value="${qty}" class="item-qty w-12 text-center text-xs px-1 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500">
+          <input type="number" min="0" placeholder="日幣¥" value="${price}" oninput="sumUpItemPrices()" class="item-price w-20 text-right text-xs px-2 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500 font-mono">
+          <button type="button" onclick="this.closest('.item-row').remove(); sumUpItemPrices();" class="text-slate-400 hover:text-rose-500 p-1">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+        <div class="flex items-center gap-1.5 text-xs text-slate-500">
+          <span class="text-[10px] bg-rose-50 text-rose-600 px-1.5 py-0.5 rounded border border-rose-100 shrink-0 font-medium">🇯🇵 日文原文</span>
+          <input type="text" placeholder="收據上的日文原文 (例：オハヨー ブリュレ)" value="${jpName}" class="item-jp-name flex-1 text-[11px] font-mono px-2 py-1 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-rose-500 text-slate-600">
+        </div>
+      `;
+      container.appendChild(div);
+      lucide.createIcons();
+    }
+
+    function clearItemsContainer() {
+      document.getElementById('itemsContainer').innerHTML = '';
+    }
+
+    // 自動依品項加總金額
+    function sumUpItemPrices() {
+      const rows = document.querySelectorAll('.item-row');
+      let sum = 0;
+      rows.forEach(row => {
+        const qty = parseFloat(row.querySelector('.item-qty').value) || 1;
+        const price = parseFloat(row.querySelector('.item-price').value) || 0;
+        sum += (qty * price);
+      });
+      if (sum > 0) {
+        document.getElementById('totalAmountYen').value = sum;
+        calculateFormTotal();
+      }
+    }
+
+    // 儲存收據
+    function handleSaveReceipt(e) {
+      e.preventDefault();
+
+      const id = document.getElementById('editReceiptId').value || 'rec-' + Date.now();
+      const store = document.getElementById('storeName').value.trim();
+      const category = document.getElementById('category').value;
+      const time = document.getElementById('receiptTime').value;
+      const payment = document.getElementById('paymentMethod').value;
+      const totalYen = parseFloat(document.getElementById('totalAmountYen').value) || 0;
+      const notes = document.getElementById('receiptNotes').value.trim();
+      const image = document.getElementById('receiptImageData').value;
+
+      // 提取品項明細 (含中文與日文)
+      const itemRows = document.querySelectorAll('.item-row');
+      const items = [];
+      itemRows.forEach(row => {
+        const name = row.querySelector('.item-name').value.trim();
+        const jpInput = row.querySelector('.item-jp-name');
+        const jpName = jpInput ? jpInput.value.trim() : '';
+        const qty = parseInt(row.querySelector('.item-qty').value) || 1;
+        const price = parseFloat(row.querySelector('.item-price').value) || 0;
+        if (name || jpName) {
+          items.push({ name: name || jpName, jpName, qty, price });
+        }
+      });
+
+      const receiptObj = { id, store, category, time, payment, totalYen, notes, image, items };
+
+      // 檢查是否為編輯舊資料
+      const existingIdx = receipts.findIndex(r => r.id === id);
+      if (existingIdx >= 0) {
+        receipts[existingIdx] = receiptObj;
+      } else {
+        receipts.unshift(receiptObj);
+      }
+
+      saveReceiptsToStorage();
+      resetReceiptForm();
+      updateDashboard();
+      renderReceiptTable();
+
+      // 提示通知
+      alert('✅ 收據記帳已儲存！');
+    }
+
+    // 重設表單
+    function resetReceiptForm() {
+      document.getElementById('receiptForm').reset();
+      document.getElementById('editReceiptId').value = '';
+      clearImagePreview();
+      clearItemsContainer();
+      initDefaultDateTime();
+      document.getElementById('submitBtnText').textContent = '儲存這筆記帳';
+      document.getElementById('formStatusBadge').textContent = '新收據';
+      document.getElementById('formStatusBadge').className = 'text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-medium';
+      document.getElementById('formConvertedTwd').textContent = 'NT$ 0';
+      addReceiptItemRow();
+    }
+
+    // 編輯特定收據
+    function editReceipt(id) {
+      const rec = receipts.find(r => r.id === id);
+      if (!rec) return;
+
+      document.getElementById('editReceiptId').value = rec.id;
+      document.getElementById('storeName').value = rec.store;
+      document.getElementById('category').value = rec.category;
+      document.getElementById('receiptTime').value = rec.time;
+      document.getElementById('paymentMethod').value = rec.payment;
+      document.getElementById('totalAmountYen').value = rec.totalYen;
+      document.getElementById('receiptNotes').value = rec.notes || '';
+      document.getElementById('submitBtnText').textContent = '更新此收據紀錄';
+
+      const formStatus = document.getElementById('formStatusBadge');
+      formStatus.textContent = '修改現有紀錄';
+      formStatus.className = 'text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded font-medium';
+
+      if (rec.image) {
+        document.getElementById('imagePreview').src = rec.image;
+        document.getElementById('imagePreviewContainer').classList.remove('hidden');
+        document.getElementById('uploadPrompt').classList.add('hidden');
+        document.getElementById('receiptImageData').value = rec.image;
+      } else {
+        clearImagePreview();
+      }
+
+      clearItemsContainer();
+      if (rec.items && rec.items.length > 0) {
+        rec.items.forEach(it => addReceiptItemRow(it.name, it.qty, it.price, it.jpName || ''));
+      } else {
+        addReceiptItemRow();
+      }
+
+      calculateFormTotal();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // 刪除收據
+    function deleteReceipt(id) {
+      if (!confirm('確定要刪除這筆收據紀錄嗎？')) return;
+      receipts = receipts.filter(r => r.id !== id);
+      saveReceiptsToStorage();
+      updateDashboard();
+      renderReceiptTable();
+    }
+
+    // 更新儀表板統計
+    function updateDashboard() {
+      const rate = getExchangeRate();
+      let totalYen = 0;
+      let totalItems = 0;
+      const catTotals = {};
+      const dates = new Set();
+
+      receipts.forEach(r => {
+        totalYen += (r.totalYen || 0);
+        if (r.items) totalItems += r.items.length;
+        if (r.time) dates.add(r.time.slice(0, 10));
+        catTotals[r.category] = (catTotals[r.category] || 0) + (r.totalYen || 0);
+      });
+
+      const totalTwd = Math.round(totalYen * rate);
+      document.getElementById('totalYen').textContent = `¥ ${totalYen.toLocaleString()}`;
+      document.getElementById('totalTwd').textContent = `約 NT$ ${totalTwd.toLocaleString()}`;
+      document.getElementById('receiptCount').innerHTML = `${receipts.length} <span class="text-sm font-normal text-slate-500">筆</span>`;
+      document.getElementById('itemCount').textContent = `共 ${totalItems} 項明細品項`;
+
+      // 最高消費分類
+      let maxCat = '-';
+      let maxCatAmt = 0;
+      for (const [cat, amt] of Object.entries(catTotals)) {
+        if (amt > maxCatAmt) {
+          maxCatAmt = amt;
+          maxCat = cat;
+        }
+      }
+      document.getElementById('topCategory').textContent = maxCat;
+      document.getElementById('topCategoryAmount').textContent = maxCatAmt > 0 ? `¥ ${maxCatAmt.toLocaleString()} (NT$ ${Math.round(maxCatAmt * rate).toLocaleString()})` : '¥ 0';
+
+      // 單日平均
+      const dayCount = Math.max(dates.size, 1);
+      const avgYen = receipts.length > 0 ? Math.round(totalYen / dayCount) : 0;
+      document.getElementById('avgPerDay').textContent = `¥ ${avgYen.toLocaleString()}`;
+      document.getElementById('dateRangeText').textContent = `累計 ${dates.size} 天旅行紀錄`;
+
+      updateChart(catTotals);
+    }
+
+    // 圖表處理
+    function initChart() {
+      const ctx = document.getElementById('expenseChart').getContext('2d');
+      chartInstance = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: [],
+          datasets: [{
+            data: [],
+            backgroundColor: [
+              '#F43F5E', '#FB923C', '#FBBF24', '#34D399', '#60A5FA', '#818CF8', '#A78BFA', '#F472B6', '#94A3B8'
+            ],
+            borderWidth: 2,
+            borderColor: '#FFFFFF'
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              position: 'right',
+              labels: { boxWidth: 12, font: { size: 11 } }
+            }
+          }
+        }
+      });
+    }
+
+    function toggleChartType(type) {
+      currentChartType = type;
+      const btnCat = document.getElementById('tabBtnCategory');
+      const btnDaily = document.getElementById('tabBtnDaily');
+
+      if (type === 'category') {
+        btnCat.className = 'px-2.5 py-1 rounded-md font-medium bg-white text-slate-800 shadow-xs';
+        btnDaily.className = 'px-2.5 py-1 rounded-md font-medium text-slate-500 hover:text-slate-800';
+      } else {
+        btnDaily.className = 'px-2.5 py-1 rounded-md font-medium bg-white text-slate-800 shadow-xs';
+        btnCat.className = 'px-2.5 py-1 rounded-md font-medium text-slate-500 hover:text-slate-800';
+      }
+      updateDashboard();
+    }
+
+    function updateChart(catTotals) {
+      if (!chartInstance) return;
+
+      if (currentChartType === 'category') {
+        const labels = Object.keys(catTotals);
+        const data = Object.values(catTotals);
+
+        chartInstance.config.type = 'doughnut';
+        chartInstance.data.labels = labels.length > 0 ? labels : ['無資料'];
+        chartInstance.data.datasets = [{
+          data: data.length > 0 ? data : [1],
+          backgroundColor: [
+            '#F43F5E', '#FB923C', '#FBBF24', '#34D399', '#60A5FA', '#818CF8', '#A78BFA', '#F472B6', '#94A3B8'
+          ],
+          borderWidth: 2,
+          borderColor: '#FFFFFF'
+        }];
+        chartInstance.options.scales = {};
+        chartInstance.options.plugins.legend.display = true;
+      } else {
+        // 每日趨勢長條圖
+        const dailyTotals = {};
+        receipts.forEach(r => {
+          const date = r.time ? r.time.slice(0, 10) : '未知日期';
+          dailyTotals[date] = (dailyTotals[date] || 0) + (r.totalYen || 0);
+        });
+
+        const sortedDates = Object.keys(dailyTotals).sort();
+        const data = sortedDates.map(d => dailyTotals[d]);
+
+        chartInstance.config.type = 'bar';
+        chartInstance.data.labels = sortedDates;
+        chartInstance.data.datasets = [{
+          label: '日幣支出 ¥',
+          data: data,
+          backgroundColor: '#E11D48',
+          borderRadius: 6
+        }];
+        chartInstance.options.scales = {
+          y: { beginAtZero: true, grid: { color: '#F1F5F9' } },
+          x: { grid: { display: false } }
+        };
+        chartInstance.options.plugins.legend.display = false;
+      }
+
+      chartInstance.update();
+    }
+
+    // 渲染收據列表卡片
+    function renderReceiptTable() {
+      const container = document.getElementById('receiptsList');
+      const emptyState = document.getElementById('emptyState');
+      const search = document.getElementById('searchInput').value.trim().toLowerCase();
+      const filterCat = document.getElementById('filterCategory').value;
+      const rate = getExchangeRate();
+
+      const filtered = receipts.filter(r => {
+        const matchCat = filterCat === 'all' || r.category === filterCat;
+        const matchSearch = !search || 
+          r.store.toLowerCase().includes(search) || 
+          (r.notes && r.notes.toLowerCase().includes(search)) ||
+          (r.items && r.items.some(i => i.name.toLowerCase().includes(search)));
+        return matchCat && matchSearch;
+      });
+
+      document.getElementById('tableBadgeCount').textContent = `${filtered.length} 筆`;
+
+      if (filtered.length === 0) {
+        container.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      container.innerHTML = filtered.map(r => {
+        const twd = Math.round(r.totalYen * rate);
+        const catCfg = categoryConfig[r.category] || categoryConfig['其他雜支'];
+        const formattedDate = r.time ? r.time.replace('T', ' ') : '-';
+        
+        // 品項明細 HTML
+        let itemsHtml = '';
+        if (r.items && r.items.length > 0) {
+          itemsHtml = `
+            <div class="mt-2.5 bg-slate-50 rounded-xl p-2.5 text-xs text-slate-600 border border-slate-100 space-y-1">
+              <div class="font-semibold text-slate-400 text-[10px] tracking-wider uppercase mb-1">購買明細</div>
+              ${r.items.map(item => `
+                <div class="flex items-start justify-between text-xs py-1.5 border-b border-dashed border-slate-200 last:border-none gap-2">
+                  <div class="flex flex-col">
+                    <div class="text-slate-800 font-medium flex items-center gap-1.5">
+                      <span>${escapeHtml(item.name)}</span>
+                      <span class="text-slate-400 font-normal text-[11px]">× ${item.qty}</span>
+                    </div>
+                    ${item.jpName ? `<div class="text-[11px] text-slate-500 font-mono tracking-tight mt-0.5 flex items-center gap-1"><span class="text-[9px] bg-rose-50 text-rose-600 px-1 py-0.5 rounded border border-rose-100 font-sans font-semibold">日文原文</span> <span>${escapeHtml(item.jpName)}</span></div>` : ''}
+                  </div>
+                  <span class="font-mono font-semibold text-slate-700 whitespace-nowrap mt-0.5">¥${(item.price * item.qty).toLocaleString()}</span>
+                </div>
+              `).join('')}
+            </div>
+          `;
+        }
+
+        const imageBadge = r.image ? `
+          <button onclick="viewOriginalImage('${r.id}')" class="inline-flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200 font-medium">
+            <i data-lucide="image" class="w-3 h-3"></i> 收據原圖
+          </button>
+        ` : '';
+
+        return `
+          <div class="p-4 hover:bg-slate-50/70 transition flex flex-col space-y-2">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-start gap-3">
+                <div class="w-9 h-9 rounded-xl ${catCfg.bg} ${catCfg.text} flex items-center justify-center shrink-0 border ${catCfg.border} mt-0.5">
+                  <i data-lucide="${catCfg.icon}" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h4 class="font-bold text-slate-900 text-sm">${escapeHtml(r.store)}</h4>
+                    <span class="text-[11px] px-2 py-0.5 rounded-full font-medium ${catCfg.bg} ${catCfg.text} border ${catCfg.border}">${r.category}</span>
+                    ${imageBadge}
+                  </div>
+                  <div class="flex items-center gap-3 text-xs text-slate-400 mt-1">
+                    <span class="flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i> ${formattedDate}</span>
+                    <span class="flex items-center gap-1"><i data-lucide="credit-card" class="w-3 h-3"></i> ${r.payment}</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 金額與操作 -->
+              <div class="text-right shrink-0">
+                <div class="text-base font-bold text-rose-600 font-mono">¥ ${r.totalYen.toLocaleString()}</div>
+                <div class="text-xs text-slate-400 font-medium">約 NT$ ${twd.toLocaleString()}</div>
+                <div class="flex items-center justify-end gap-1.5 mt-2">
+                  <button onclick="editReceipt('${r.id}')" title="編輯" class="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  </button>
+                  <button onclick="deleteReceipt('${r.id}')" title="刪除" class="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 備註說明 -->
+            ${r.notes ? `<div class="text-xs text-slate-500 bg-amber-50/60 border border-amber-100 rounded-lg px-2.5 py-1 flex items-center gap-1.5"><i data-lucide="tag" class="w-3 h-3 text-amber-500"></i> ${escapeHtml(r.notes)}</div>` : ''}
+
+            <!-- 品項列表展開 -->
+            ${itemsHtml}
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    function viewOriginalImage(id) {
+      const rec = receipts.find(r => r.id === id);
+      if (!rec || !rec.image) return;
+      document.getElementById('viewImageTitle').textContent = `${rec.store} - 收據照片`;
+      document.getElementById('viewImageTarget').src = rec.image;
+      document.getElementById('viewImageModal').classList.remove('hidden');
+    }
+
+    function closeViewImageModal() {
+      document.getElementById('viewImageModal').classList.add('hidden');
+    }
+
+    function openBatchImportModal() {
+      document.getElementById('batchImportModal').classList.remove('hidden');
+      document.getElementById('importTextarea').focus();
+    }
+
+    function closeBatchImportModal() {
+      document.getElementById('batchImportModal').classList.add('hidden');
+    }
+
+    // 智慧解析純文字或 JSON 匯入
+    function parseAndImportText() {
+      const text = document.getElementById('importTextarea').value.trim();
+      if (!text) return;
+
+      try {
+        // 先嘗試是否為 JSON 陣列或物件
+        if (text.startsWith('[') || text.startsWith('{')) {
+          const parsed = JSON.parse(text);
+          const list = Array.isArray(parsed) ? parsed : [parsed];
+          list.forEach(item => {
+            receipts.unshift({
+              id: 'rec-' + Date.now() + '-' + Math.random().toString(36).substr(2, 4),
+              store: item.store || item.店家 || '未命名店家',
+              category: item.category || item.分類 || '其他雜支',
+              time: item.time || item.時間 || new Date().toISOString().slice(0, 16),
+              payment: item.payment || item.支付 || '信用卡',
+              totalYen: parseFloat(item.totalYen || item.金額 || 0),
+              notes: item.notes || item.備註 || '',
+              image: '',
+              items: item.items || item.明細 || []
+            });
+          });
+          finishImport();
+          return;
+        }
+
+        // 結構化文字剖析
+        const lines = text.split('\n').map(l => l.trim()).filter(Boolean);
+        let store = '日本商店';
+        let category = '其他雜支';
+        let time = new Date().toISOString().slice(0, 16);
+        let payment = '信用卡';
+        let totalYen = 0;
+        let notes = '';
+        const items = [];
+
+        lines.forEach(line => {
+          if (line.match(/^(店家|店名|商戶|店舗)[:：]\s*(.+)/i)) {
+            store = RegExp.$2.trim();
+          } else if (line.match(/^(時間|日期|日時)[:：]\s*(.+)/i)) {
+            const rawTime = RegExp.$2.trim();
+            const d = new Date(rawTime);
+            if (!isNaN(d.getTime())) {
+              time = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+            }
+          } else if (line.match(/^(分類|類別)[:：]\s*(.+)/i)) {
+            const cat = RegExp.$2.trim();
+            if (categoryConfig[cat]) category = cat;
+          } else if (line.match(/^(金額|總金額|合計|總計)[:：]\s*[¥￥$]?\s*([0-9,.]+)/i)) {
+            totalYen = parseFloat(RegExp.$2.replace(/,/g, ''));
+          } else if (line.match(/^(支付|付款方式|支付方式)[:：]\s*(.+)/i)) {
+            payment = RegExp.$2.trim();
+          } else if (line.match(/^(備註|附註)[:：]\s*(.+)/i)) {
+            notes = RegExp.$2.trim();
+          } else if (line.startsWith('-') || line.startsWith('•') || line.match(/^[0-9]+[.]/)) {
+            // 解析品項行: - 綠茶 150 或 - 炸雞 x2 460
+            const clean = line.replace(/^[-•\d.]+\s*/, '');
+            const matchPrice = clean.match(/(.*?)\s+([¥￥]?\s*\d+)\s*$/);
+            if (matchPrice) {
+              let name = matchPrice[1].trim();
+              let jpName = '';
+              const price = parseFloat(matchPrice[2].replace(/[¥￥]/g, '').trim()) || 0;
+              if (name.includes('|')) {
+                const parts = name.split('|');
+                name = parts[0].trim();
+                jpName = parts[1].trim();
+              } else if (name.match(/^(.*?)\s*[(（](.+?)[)）]\s*$/)) {
+                name = RegExp.$1.trim();
+                jpName = RegExp.$2.trim();
+              }
+              items.push({ name, jpName, qty: 1, price });
+            } else {
+              items.push({ name: clean, jpName: '', qty: 1, price: 0 });
+            }
+          }
+        });
+
+        // 若無直接總額，自動從品項加總
+        if (totalYen === 0 && items.length > 0) {
+          totalYen = items.reduce((acc, cur) => acc + (cur.price * cur.qty), 0);
+        }
+
+        receipts.unshift({
+          id: 'rec-' + Date.now(),
+          store, category, time, payment, totalYen, notes, image: '', items
+        });
+
+        finishImport();
+      } catch (err) {
+        alert('匯入解析失敗，請確認格式或直接複製範例！');
+      }
+    }
+
+    function finishImport() {
+      saveReceiptsToStorage();
+      updateDashboard();
+      renderReceiptTable();
+      closeBatchImportModal();
+      document.getElementById('importTextarea').value = '';
+      alert('🎉 成功匯入記帳資料！');
+    }
+
+    // 匯出 CSV (Excel 友善，含 UTF-8 BOM)
+    function exportToCSV() {
+      if (receipts.length === 0) {
+        alert('目前尚無記帳紀錄可供匯出');
+        return;
+      }
+
+      const rate = getExchangeRate();
+      let csvContent = '\uFEFF'; // UTF-8 BOM
+      csvContent += '收據ID,消費時間,店家名稱,消費分類,支付方式,日圓金額(JPY),換算台幣(TWD),備註,購買明細品項\n';
+
+      receipts.forEach(r => {
+        const twd = Math.round(r.totalYen * rate);
+        const itemsStr = (r.items || []).map(i => `${i.name}*${i.qty}(¥${i.price})`).join('; ');
+        const row = [
+          `"${r.id}"`,
+          `"${r.time}"`,
+          `"${r.store.replace(/"/g, '""')}"`,
+          `"${r.category}"`,
+          `"${r.payment}"`,
+          r.totalYen,
+          twd,
+          `"${(r.notes || '').replace(/"/g, '""')}"`,
+          `"${itemsStr.replace(/"/g, '""')}"`
+        ];
+        csvContent += row.join(',') + '\n';
+      });
+
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.setAttribute('href', url);
+      link.setAttribute('download', `TabiMoney_日本收據記帳_${new Date().toISOString().slice(0, 10)}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    function escapeHtml(text) {
+      if (!text) return '';
+      return text.replace(/[&<>"']/g, function(m) {
+        return {
+          '&': '&amp;',
+          '<': '&lt;',
+          '>': '&gt;',
+          '"': '&quot;',
+          "'": '&#039;'
+        }[m];
+      });
+    }
+  </script>
+</body>
+</html>

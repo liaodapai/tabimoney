@@ -1,0 +1,22 @@
+{
+  "name": "TabiMoney 旅日收據記帳本",
+  "short_name": "TabiMoney",
+  "description": "日本旅行收據拍照與自動記帳工具",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFFFF",
+  "theme_color": "#E11D48",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
