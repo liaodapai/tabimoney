@@ -604,8 +604,9 @@
         // 離線時保持使用 LocalStorage
       }
 
-      // 若完全無紀錄，加入幾筆精美範例資料供使用者觀看效果
-      if (!receipts || receipts.length === 0) {
+      // 僅在第一次造訪時加入範例資料；若使用者主動刪除過就不再自動補回
+      const SAMPLES_INIT_KEY = 'tabimoney_samples_initialized';
+      if ((!receipts || receipts.length === 0) && localStorage.getItem(SAMPLES_INIT_KEY) !== 'true') {
         receipts = [
           {
             id: 'sample-1',
@@ -656,7 +657,10 @@
             ]
           }
         ];
+        localStorage.setItem(SAMPLES_INIT_KEY, 'true');
         saveReceiptsToStorage();
+      } else {
+        localStorage.setItem(SAMPLES_INIT_KEY, 'true');
       }
     }
 
@@ -778,26 +782,9 @@
           }
           const cloudReceipts = JSON.parse(rawContent);
           if (Array.isArray(cloudReceipts)) {
-            // 若本地只有預設範例，直接採用雲端資料；否則合併兩邊不重複的紀錄
-            const onlySamplesLocal = receipts.every(r => r.id.startsWith('sample-'));
-            if (onlySamplesLocal && cloudReceipts.length > 0) {
-              receipts = cloudReceipts;
-            } else {
-              cloudReceipts.forEach(cItem => {
-                const idx = receipts.findIndex(r => r.id === cItem.id);
-                if (idx >= 0) {
-                  receipts[idx] = cItem;
-                } else {
-                  receipts.push(cItem);
-                }
-              });
-              // 移除範例資料 (若已有真實資料)
-              if (receipts.some(r => !r.id.startsWith('sample-'))) {
-                receipts = receipts.filter(r => !r.id.startsWith('sample-'));
-              }
-              // 依時間新到舊排序
-              receipts.sort((a, b) => (b.time || '').localeCompare(a.time || ''));
-            }
+            // 以雲端 Gist 為最新權威狀態，確保刪除與修改能正確同步到所有裝置
+            receipts = cloudReceipts;
+            localStorage.setItem('tabimoney_samples_initialized', 'true');
             saveReceiptsToStorage();
             updateDashboard();
             renderReceiptTable();
