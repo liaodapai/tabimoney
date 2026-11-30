@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v19</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v20</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -309,10 +309,16 @@
               </label>
             </div>
 
-            <!-- 備註說明 -->
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">備註 / 旅遊標籤 (選填)</label>
-              <input type="text" id="receiptNotes" placeholder="例：晴空塔伴手禮、退稅5%、宵夜" class="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none">
+            <!-- 備註說明 & 中信回報實刷金額 -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="sm:col-span-2">
+                <label class="block text-xs font-semibold text-slate-700 mb-1">備註 / 旅遊標籤 (選填)</label>
+                <input type="text" id="receiptNotes" placeholder="例：晴空塔伴手禮、退稅5%、宵夜" class="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-teal-700 mb-1">🏦 中信回報實刷 (NT$)</label>
+                <input type="number" id="ctbcAmountTwd" min="0" step="any" placeholder="例：2530" class="w-full text-xs px-3 py-2 border border-teal-200 bg-teal-50/40 rounded-lg focus:ring-2 focus:ring-teal-500 focus:outline-none font-mono font-semibold text-teal-800">
+              </div>
             </div>
 
             <!-- 送出按鈕 -->
@@ -353,12 +359,18 @@
         <!-- 記帳紀錄列表 -->
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div class="p-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2">
-              <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2">
-                <i data-lucide="receipt-text" class="w-4 h-4 text-rose-500"></i>
-                收據記帳明細
-              </h3>
-              <span id="tableBadgeCount" class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-medium">0 筆</span>
+            <div class="flex items-center justify-between w-full sm:w-auto gap-2">
+              <div class="flex items-center gap-2">
+                <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+                  <i data-lucide="receipt-text" class="w-4 h-4 text-rose-500"></i>
+                  收據記帳明細
+                </h3>
+                <span id="tableBadgeCount" class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-medium">0 筆</span>
+              </div>
+              <button type="button" onclick="openCtbcModal()" class="px-2.5 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition whitespace-nowrap">
+                <i data-lucide="landmark" class="w-3.5 h-3.5"></i>
+                <span>中信對帳</span>
+              </button>
             </div>
 
             <!-- 搜尋與多條件篩選 (含日期、分類、狀態) -->
@@ -385,6 +397,8 @@
                 <option value="unsynced">⬜ 未記帳到APP</option>
                 <option value="synced">✅ 已記帳到APP</option>
                 <option value="taxfree">🏷️ 僅看退稅</option>
+                <option value="ctbc_matched">🏦 已對中信金額</option>
+                <option value="ctbc_unmatched">⏳ 尚未對中信</option>
               </select>
 
               <div class="relative flex-1 sm:flex-initial">
@@ -525,6 +539,60 @@
       <div class="flex justify-end gap-2">
         <button onclick="closeApiKeyModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium">取消</button>
         <button onclick="saveApiKey()" class="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-rose-200">儲存設定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 中信消費成交回報對帳 Modal -->
+  <div id="ctbcModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl shadow-xl max-w-2xl w-full p-5 sm:p-6 space-y-4 max-h-[92vh] flex flex-col">
+      <div class="flex items-center justify-between shrink-0">
+        <h3 class="font-bold text-slate-900 flex items-center gap-2">
+          <i data-lucide="landmark" class="w-5 h-5 text-teal-600"></i>
+          中國信託「消費成交回報」同步檢核
+        </h3>
+        <button onclick="closeCtbcModal()" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="overflow-y-auto space-y-4 pr-1 flex-1">
+        <p class="text-xs text-slate-500 leading-relaxed">
+          上傳中信 Email 截圖（或直接貼上 Email 表格文字），系統會用<strong>日期時間</strong>自動比對您的收據（同時支援台灣/日本 1 小時時差），對到的就會把「中信回報實刷台幣金額」放上收據卡片！
+        </p>
+
+        <!-- 上傳截圖或貼上文字 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <label class="border-2 border-dashed border-teal-300 hover:border-teal-500 bg-teal-50/40 hover:bg-teal-50 rounded-xl p-4 text-center cursor-pointer transition flex flex-col items-center justify-center gap-1.5">
+            <input type="file" id="ctbcImageInput" accept="image/*" onchange="handleCtbcImageSelect(event)" class="hidden">
+            <i data-lucide="image-plus" class="w-6 h-6 text-teal-600"></i>
+            <span class="text-xs font-bold text-teal-800" id="ctbcUploadText">📷 上傳中信 Email 截圖 (AI 自動讀取)</span>
+            <span class="text-[11px] text-slate-400">支援整張明細表格截圖</span>
+          </label>
+
+          <div class="flex flex-col space-y-1.5">
+            <textarea id="ctbcPasteTextarea" rows="3" placeholder="或直接從 Email 複製表格文字貼到這，按下方解析..." class="w-full text-[11px] font-mono p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 focus:outline-none"></textarea>
+            <button type="button" onclick="parseCtbcText()" class="py-1.5 px-3 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold transition">
+              解析貼上的 Email 文字
+            </button>
+          </div>
+        </div>
+
+        <!-- 比對結果預覽區 -->
+        <div id="ctbcPreviewSection" class="hidden space-y-2.5 pt-2 border-t border-slate-100">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold text-slate-800">比對檢核結果（<span id="ctbcMatchSummary">0 筆</span>）</h4>
+            <span class="text-[11px] text-slate-400">可手動下拉改選對應的收據</span>
+          </div>
+          <div id="ctbcResultsList" class="space-y-2"></div>
+        </div>
+      </div>
+
+      <div class="flex justify-end gap-2 pt-2 border-t border-slate-100 shrink-0">
+        <button onclick="closeCtbcModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium">關閉</button>
+        <button id="btnApplyCtbc" onclick="applyCtbcMatches()" class="hidden px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-teal-100">
+          ✅ 套用對到的中信金額並同步雲端
+        </button>
       </div>
     </div>
   </div>
@@ -1087,6 +1155,84 @@
       renderImageThumbnails();
     }
 
+    // 共用 Gemini 多模態 JSON 解析器 (支援快速模型篩選與 20 秒超時切換)
+    async function callGeminiJson(parts, apiKey) {
+      const payload = { contents: [{ parts }] };
+      let modelsToTry = [];
+      try {
+        const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+        if (listRes.ok) {
+          const listData = await listRes.json();
+          const validModels = (listData.models || []).filter(m => {
+            const n = m.name.toLowerCase();
+            return m.supportedGenerationMethods?.includes('generateContent') &&
+              n.includes('gemini') &&
+              !n.includes('omni') && !n.includes('tts') && !n.includes('audio') &&
+              !n.includes('live') && !n.includes('embedding') && !n.includes('imagen') &&
+              !n.includes('veo') && !n.includes('robotics') && !n.includes('deep-research');
+          });
+          validModels.sort((a, b) => {
+            const score = (name) => {
+              const n = name.toLowerCase();
+              let s = 0;
+              if (n.includes('flash')) s += 100;
+              if (n.includes('2.5-flash') || n.includes('2.0-flash') || n.includes('3.') || n.includes('1.5-flash')) s += 50;
+              if (n.includes('pro') || n.includes('exp') || n.includes('preview') || n.includes('thinking')) s -= 40;
+              return s;
+            };
+            return score(b.name) - score(a.name);
+          });
+          modelsToTry = validModels.map(m => m.name);
+        } else {
+          const errJson = await listRes.json().catch(() => ({}));
+          throw new Error(`API Key 驗證失敗 (${listRes.status}): ${errJson.error?.message || '請檢查 Key 是否正確'}`);
+        }
+      } catch (listErr) {
+        if (listErr.message.includes('API Key 驗證失敗')) throw listErr;
+      }
+
+      if (modelsToTry.length === 0) {
+        modelsToTry = ['models/gemini-2.5-flash', 'models/gemini-2.0-flash', 'models/gemini-1.5-flash'];
+      }
+
+      let response = null;
+      let lastStatus = 0;
+      let lastErrMsg = '';
+
+      for (const fullModelName of modelsToTry.slice(0, 8)) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 20000);
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/${fullModelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+          response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          });
+          clearTimeout(timer);
+          lastStatus = response.status;
+          if (response.ok) break;
+          const errData = await response.json().catch(() => ({}));
+          lastErrMsg = errData.error?.message || '';
+          if (response.status === 401) break;
+        } catch (fetchErr) {
+          clearTimeout(timer);
+          lastErrMsg = fetchErr.name === 'AbortError' ? '模型回應超時' : fetchErr.message;
+        }
+      }
+
+      if (!response || !response.ok) {
+        throw new Error(`API 請求失敗 (${lastStatus || '超時'}): ${lastErrMsg}`);
+      }
+
+      const resData = await response.json();
+      const candidate = resData.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (!candidate) throw new Error('未能取得 AI 回應內容');
+      const cleanJson = candidate.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```$/i, '').trim();
+      return JSON.parse(cleanJson);
+    }
+
     // 呼叫 Gemini API 進行多模態辨識 (支援多張長收據自動合併)
     async function triggerGeminiOcr() {
       if (currentReceiptImages.length === 0) {
@@ -1134,90 +1280,11 @@
 4. 若時間看不清，可用當前日期。
 5. 只回傳純 JSON，不要包含任何 markdown 標籤或額外文字。`;
 
-        const payload = {
-          contents: [{
-            parts: [
-              ...imageParts,
-              { text: promptText }
-            ]
-          }]
-        };
-
-        // 1. 先向 Google 查詢此 API Key 目前可用的所有文字/視覺模型
-        let modelsToTry = [];
-        try {
-          const listRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
-          if (listRes.ok) {
-            const listData = await listRes.json();
-            const validModels = (listData.models || []).filter(m => {
-              const n = m.name.toLowerCase();
-              return m.supportedGenerationMethods?.includes('generateContent') &&
-                n.includes('gemini') &&
-                !n.includes('omni') &&
-                !n.includes('tts') &&
-                !n.includes('audio') &&
-                !n.includes('live') &&
-                !n.includes('embedding') &&
-                !n.includes('imagen') &&
-                !n.includes('veo') &&
-                !n.includes('robotics');
-            });
-            // 優先排序標準穩定版 flash 模型 (排除實驗/預覽版優先)
-            validModels.sort((a, b) => {
-              const score = (name) => {
-                const n = name.toLowerCase();
-                let s = 0;
-                if (n.includes('flash')) s += 100;
-                if (n.includes('2.5-flash') || n.includes('2.0-flash') || n.includes('3.') || n.includes('1.5-flash')) s += 50;
-                if (n.includes('exp') || n.includes('preview') || n.includes('thinking')) s -= 30;
-                return s;
-              };
-              return score(b.name) - score(a.name);
-            });
-            modelsToTry = validModels.map(m => m.name); // 格式為 "models/gemini-..."
-          } else {
-            const errJson = await listRes.json().catch(() => ({}));
-            throw new Error(`API Key 驗證失敗 (${listRes.status}): ${errJson.error?.message || '請檢查 Key 是否正確'}`);
-          }
-        } catch (listErr) {
-          if (listErr.message.includes('API Key 驗證失敗')) throw listErr;
-        }
-
-        // 備用預設型號
-        if (modelsToTry.length === 0) {
-          modelsToTry = ['models/gemini-2.5-flash', 'models/gemini-3.8-flash', 'models/gemini-2.0-flash', 'models/gemini-1.5-flash'];
-        }
-
-        let response = null;
-        let lastStatus = 0;
-        let lastErrMsg = '';
-
-        for (const fullModelName of modelsToTry.slice(0, 10)) {
-          const url = `https://generativelanguage.googleapis.com/v1beta/${fullModelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
-          response = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-          lastStatus = response.status;
-          if (response.ok) break;
-          try {
-            const errData = await response.json();
-            lastErrMsg = errData.error?.message || '';
-          } catch (e) {}
-          if (response.status === 401) break;
-        }
-
-        if (!response || !response.ok) {
-          throw new Error(`API 請求失敗 (${lastStatus}): ${lastErrMsg}`);
-        }
-
-        const resData = await response.json();
-        const candidate = resData.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!candidate) throw new Error('未能取得 AI 回應內容');
-
-        const cleanJson = candidate.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```$/i, '').trim();
-        const parsed = JSON.parse(cleanJson);
+        const parts = [
+          ...imageParts,
+          { text: promptText }
+        ];
+        const parsed = await callGeminiJson(parts, apiKey);
 
         if (parsed.store) document.getElementById('storeName').value = parsed.store;
         if (parsed.time) {
@@ -1396,6 +1463,8 @@
         const payment = document.getElementById('paymentMethod').value;
         let totalYen = parseFloat(document.getElementById('totalAmountYen').value);
         const notes = document.getElementById('receiptNotes').value.trim();
+        const ctbcVal = parseFloat(document.getElementById('ctbcAmountTwd').value);
+        const ctbcAmountTwd = !isNaN(ctbcVal) && ctbcVal > 0 ? ctbcVal : null;
         const taxFree = document.getElementById('isTaxFree').checked;
         const syncedToApp = document.getElementById('syncedToApp').checked;
         const image = currentReceiptImages[0] || document.getElementById('receiptImageData').value;
@@ -1423,7 +1492,7 @@
           totalYen = items.reduce((acc, it) => acc + (it.price * it.qty), 0);
         }
 
-        const receiptObj = { id, store, category, time, payment, totalYen, notes, taxFree, syncedToApp, image, images, items };
+        const receiptObj = { id, store, category, time, payment, totalYen, notes, ctbcAmountTwd, taxFree, syncedToApp, image, images, items };
 
         // 檢查是否為編輯舊資料
         const existingIdx = receipts.findIndex(r => r.id === id);
@@ -1471,6 +1540,7 @@
       document.getElementById('paymentMethod').value = rec.payment;
       document.getElementById('totalAmountYen').value = rec.totalYen;
       document.getElementById('receiptNotes').value = rec.notes || '';
+      document.getElementById('ctbcAmountTwd').value = rec.ctbcAmountTwd || '';
       document.getElementById('isTaxFree').checked = !!rec.taxFree;
       document.getElementById('syncedToApp').checked = !!rec.syncedToApp;
       document.getElementById('submitBtnText').textContent = '更新此收據紀錄';
@@ -1725,7 +1795,9 @@
         const matchStatus = filterStatus === 'all' ||
           (filterStatus === 'unsynced' && !r.syncedToApp) ||
           (filterStatus === 'synced' && !!r.syncedToApp) ||
-          (filterStatus === 'taxfree' && !!r.taxFree);
+          (filterStatus === 'taxfree' && !!r.taxFree) ||
+          (filterStatus === 'ctbc_matched' && !!r.ctbcAmountTwd) ||
+          (filterStatus === 'ctbc_unmatched' && !r.ctbcAmountTwd);
         const matchSearch = !search || 
           r.store.toLowerCase().includes(search) || 
           (r.notes && r.notes.toLowerCase().includes(search)) ||
@@ -1824,6 +1896,7 @@
               <div class="text-right shrink-0">
                 <div class="text-base font-bold text-rose-600 font-mono">¥ ${r.totalYen.toLocaleString()}</div>
                 <div class="text-xs text-slate-400 font-medium">約 NT$ ${twd.toLocaleString()}</div>
+                ${r.ctbcAmountTwd ? `<div class="text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded-md mt-1 inline-block font-mono">🏦 中信回報 NT$ ${Number(r.ctbcAmountTwd).toLocaleString()}</div>` : ''}
                 <div class="flex items-center justify-end gap-1.5 mt-2">
                   <button onclick="editReceipt('${r.id}')" title="編輯" class="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded">
                     <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
@@ -1976,6 +2049,214 @@
       alert('🎉 成功匯入記帳資料！');
     }
 
+    // ==========================================
+    // 中國信託「消費成交回報」日期時間自動比對檢核
+    // ==========================================
+    let ctbcParsedRows = [];
+
+    function openCtbcModal() {
+      document.getElementById('ctbcModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeCtbcModal() {
+      document.getElementById('ctbcModal').classList.add('hidden');
+    }
+
+    async function handleCtbcImageSelect(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const apiKey = localStorage.getItem(GEMINI_API_KEY_STORAGE);
+      if (!apiKey) {
+        alert('使用截圖自動辨識需要先設定 Gemini API Key 喔！您也可以直接把 Email 表格文字複製貼到右邊框框中免費解析。');
+        openApiKeyModal();
+        return;
+      }
+
+      const labelEl = document.getElementById('ctbcUploadText');
+      const oldText = labelEl.textContent;
+      labelEl.textContent = '⏳ AI 正在讀取中信表格...';
+
+      try {
+        const rawBase64 = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (ev) => resolve(ev.target.result);
+          reader.readAsDataURL(file);
+        });
+        const compressed = await compressImageDataUrl(rawBase64, 1100, 0.75);
+        const rawData = compressed.replace(/^data:image\/[a-zA-Z]+;base64,/, '');
+
+        const prompt = `這是一張中國信託信用卡「消費成交回報」的 Email 表格截圖。請提取表格中的每一筆刷卡紀錄，以嚴格的 JSON 陣列格式回傳：
+[
+  {
+    "time": "YYYY-MM-DDTHH:mm",
+    "amountTwd": 數字,
+    "merchant": "商店名稱 (若寫暫無商店資訊就填 暫無商店資訊)",
+    "card": "卡別"
+  }
+]
+注意：
+1. amountTwd 只填純數字 (例如 $1,670 元 請填 1670)。
+2. time 格式嚴格為 YYYY-MM-DDTHH:mm (例如 2026/11/28 15:32 請轉為 2026-11-28T15:32)。
+3. 只回傳純 JSON 陣列，不要包含任何 markdown 標籤。`;
+
+        const parsed = await callGeminiJson([
+          { inline_data: { mime_type: 'image/jpeg', data: rawData } },
+          { text: prompt }
+        ], apiKey);
+
+        if (!Array.isArray(parsed) || parsed.length === 0) {
+          throw new Error('未能從截圖中辨識出刷卡明細');
+        }
+        matchAndRenderCtbc(parsed);
+      } catch (err) {
+        alert('讀取截圖失敗：' + err.message);
+      } finally {
+        e.target.value = '';
+        labelEl.textContent = oldText;
+      }
+    }
+
+    function parseCtbcText() {
+      const text = document.getElementById('ctbcPasteTextarea').value.trim();
+      if (!text) {
+        alert('請先貼上中信 Email 表格文字！');
+        return;
+      }
+
+      // 逐行或區塊比對 YYYY/MM/DD HH:mm 與 $1,670 元
+      const normalized = text.replace(/\r/g, '\n');
+      const regex = /(\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2})\s+(\d{1,2}:\d{2})[\s\S]{0,60}?[$￥NT\s]*([\d,]+)\s*元?([^\n]*)/g;
+      const rows = [];
+      let match;
+      while ((match = regex.exec(normalized)) !== null) {
+        const dParts = match[1].replace(/\//g, '-').split('-');
+        const dateStr = `${dParts[0]}-${dParts[1].padStart(2, '0')}-${dParts[2].padStart(2, '0')}`;
+        const tParts = match[2].split(':');
+        const timeStr = `${tParts[0].padStart(2, '0')}:${tParts[1]}`;
+        const amountTwd = parseInt(match[3].replace(/,/g, ''), 10);
+        const merchant = (match[4] || '').trim().split(/\s{2,}|\t/)[0] || '';
+        if (amountTwd > 0) {
+          rows.push({
+            time: `${dateStr}T${timeStr}`,
+            amountTwd,
+            merchant: merchant || '中信刷卡'
+          });
+        }
+      }
+
+      if (rows.length === 0) {
+        alert('無法從貼上的文字中找到日期時間與金額，請確認是否包含如 2026/11/28 15:32 與 $1,480 元！');
+        return;
+      }
+      matchAndRenderCtbc(rows);
+    }
+
+    function findBestReceiptForCtbc(ctbcRow) {
+      const ctbcMs = new Date(ctbcRow.time).getTime();
+      if (isNaN(ctbcMs)) return null;
+      const rate = getExchangeRate();
+      const ctbcDate = ctbcRow.time.slice(0, 10);
+
+      let bestId = '';
+      let bestScore = Infinity;
+
+      receipts.forEach(r => {
+        if (!r.time) return;
+        const recMs = new Date(r.time).getTime();
+        if (isNaN(recMs)) return;
+
+        // 同時檢查「相同時間」以及「台日 1 小時時差 (收據日本時間比中信台灣時間快 60 分鐘)」
+        const diffSameTzMin = Math.abs(recMs - ctbcMs) / 60000;
+        const diffJstToTstMin = Math.abs((recMs - 3600000) - ctbcMs) / 60000;
+        const minTimeDiff = Math.min(diffSameTzMin, diffJstToTstMin);
+
+        // 必須在 ±45 分鐘內才視為自動時間比對命中
+        if (minTimeDiff <= 45) {
+          const estTwd = (r.totalYen || 0) * rate;
+          const amtDiffRatio = ctbcRow.amountTwd > 0 ? Math.abs(estTwd - ctbcRow.amountTwd) / ctbcRow.amountTwd : 1;
+          // 綜合時間差 + 金額誤差評分 (優先信用卡)
+          const cardPenalty = (r.payment && r.payment.includes('信用')) ? 0 : 15;
+          const score = minTimeDiff + (amtDiffRatio * 60) + cardPenalty;
+          if (score < bestScore) {
+            bestScore = score;
+            bestId = r.id;
+          }
+        }
+      });
+
+      return bestId || null;
+    }
+
+    function matchAndRenderCtbc(rows) {
+      ctbcParsedRows = rows.map(row => ({
+        ...row,
+        matchedReceiptId: findBestReceiptForCtbc(row) || ''
+      }));
+
+      const matchedCount = ctbcParsedRows.filter(r => r.matchedReceiptId).length;
+      document.getElementById('ctbcPreviewSection').classList.remove('hidden');
+      document.getElementById('btnApplyCtbc').classList.remove('hidden');
+      document.getElementById('ctbcMatchSummary').textContent = `共 ${ctbcParsedRows.length} 筆，自動對到 ${matchedCount} 筆收據`;
+
+      const listEl = document.getElementById('ctbcResultsList');
+      const sortedReceipts = [...receipts].sort((a, b) => (b.time || '').localeCompare(a.time || ''));
+
+      listEl.innerHTML = ctbcParsedRows.map((row, idx) => {
+        const displayTime = row.time.replace('T', ' ');
+        const optionsHtml = `<option value="">-- 不套用 / 未對到 --</option>` +
+          sortedReceipts.map(rec => {
+            const recDate = (rec.time || '').replace('T', ' ');
+            const selected = rec.id === row.matchedReceiptId ? 'selected' : '';
+            return `<option value="${rec.id}" ${selected}>${recDate} · ${escapeHtml(rec.store)} (¥${rec.totalYen.toLocaleString()})</option>`;
+          }).join('');
+
+        return `
+          <div class="p-3 rounded-xl border ${row.matchedReceiptId ? 'border-teal-200 bg-teal-50/40' : 'border-slate-200 bg-slate-50'} space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-slate-800 flex items-center gap-2">
+                  <span>${displayTime}</span>
+                  <span class="text-teal-700 font-mono">NT$ ${Number(row.amountTwd).toLocaleString()}</span>
+                </div>
+                <div class="text-[11px] text-slate-500">${escapeHtml(row.merchant || '暫無商店資訊')}</div>
+              </div>
+              <span class="text-[11px] px-2 py-0.5 rounded-full font-semibold ${row.matchedReceiptId ? 'bg-teal-100 text-teal-800' : 'bg-amber-100 text-amber-800'}">
+                ${row.matchedReceiptId ? '✅ 已對到' : '⚠️ 未自動對到'}
+              </span>
+            </div>
+            <select onchange="ctbcParsedRows[${idx}].matchedReceiptId = this.value" class="w-full text-xs px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-1 focus:ring-teal-500">
+              ${optionsHtml}
+            </select>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function applyCtbcMatches() {
+      let applied = 0;
+      ctbcParsedRows.forEach(row => {
+        if (!row.matchedReceiptId) return;
+        const idx = receipts.findIndex(r => r.id === row.matchedReceiptId);
+        if (idx >= 0) {
+          receipts[idx].ctbcAmountTwd = Number(row.amountTwd);
+          receipts[idx].ctbcTime = row.time;
+          applied++;
+        }
+      });
+
+      if (applied === 0) {
+        alert('目前沒有任何選中要套用的對帳紀錄喔！');
+        return;
+      }
+
+      saveReceiptsToStorage();
+      pushToGist(true);
+      renderReceiptTable();
+      closeCtbcModal();
+      alert(`🎉 成功將 ${applied} 筆中信回報金額放上收據卡片，並已同步雲端！`);
+    }
+
     function openExportModal() {
       document.getElementById('exportModal').classList.remove('hidden');
     }
@@ -2042,6 +2323,7 @@
         });
 
         const descParts = [];
+        if (r.ctbcAmountTwd) descParts.push(`🏦 中信實刷：NT$ ${Number(r.ctbcAmountTwd).toLocaleString()}`);
         if (r.notes) descParts.push(`【備註】${r.notes}`);
         if (itemsLines.length > 0) descParts.push(itemsLines.join('\n'));
         const fullDesc = descParts.join('\n');
@@ -2105,7 +2387,7 @@
 
       const rate = getExchangeRate();
       let csvContent = '\uFEFF'; // UTF-8 BOM
-      csvContent += '收據ID,消費時間,店家名稱,消費分類,支付方式,是否退稅,已記帳到APP,日圓金額(JPY),換算台幣(TWD),備註,購買明細品項\n';
+      csvContent += '收據ID,消費時間,店家名稱,消費分類,支付方式,是否退稅,已記帳到APP,日圓金額(JPY),預估台幣(TWD),中信回報實刷(TWD),備註,購買明細品項\n';
 
       targetList.forEach(r => {
         const twd = Math.round(r.totalYen * rate);
@@ -2120,6 +2402,7 @@
           `"${r.syncedToApp ? '是' : '否'}"`,
           r.totalYen,
           twd,
+          r.ctbcAmountTwd || '',
           `"${(r.notes || '').replace(/"/g, '""')}"`,
           `"${itemsStr.replace(/"/g, '""')}"`
         ];
