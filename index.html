@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v20</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v21</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -1262,7 +1262,7 @@
 
         const promptText = `你是一個專業的日本收據解析助理。請仔細分析這${currentReceiptImages.length > 1 ? '幾張連續分段拍攝的同一張長收據照片' : '張日本收據照片'}，提取所有文字與金額資訊，並以嚴格的 JSON 格式回傳，格式如下：
 {
-  "store": "店家名稱 (如：LAWSON 銀座四丁目昭和通店、ドン・キホーテ)",
+  "store": "收據上印的日文或英文店家名稱原文，請務必保留原文、絕對不要翻譯成中文 (例如：セブン-イレブン 羽田空港第3ターミナル店、LAWSON 銀座四丁目昭和通店、ドン・キホーテ 道頓堀店)",
   "time": "YYYY-MM-DDTHH:mm",
   "category": "便利商店|美食餐飲|藥妝購物|電器動漫|交通票券|住宿飯店|伴手禮品|娛樂門票|其他雜支",
   "payment": "信用卡|Suica / PASMO|現金|PayPay",
@@ -1274,6 +1274,7 @@
   "notes": "簡短說明"
 }
 注意：
+0. store 欄位必須完全照抄收據上的日文/英文店家名稱原文，絕對不要翻譯成中文（例如寫 セブン-イレブン 羽田空港T3，不要寫 7-Eleven 羽田機場門市）。
 1. 如果有多張圖片，它們是同一張長收據由上而下分段拍攝的連續照片（可能有重疊行），請自動合併成同一筆收據，切勿重複計算重疊品項！
 2. totalYen 請填寫最終含稅合計金額。
 3. items 包含收據上每一筆購買品項的繁體中文翻譯 (name)、收據日文原文 (jpName)、數量及單價日幣。
