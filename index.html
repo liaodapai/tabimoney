@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v23</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v24</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -1395,11 +1395,17 @@
 }
 注意：
 0. store 欄位必須完全照抄收據上的日文/英文店家名稱原文，絕對不要翻譯成中文（例如寫 セブン-イレブン 羽田空港T3，不要寫 7-Eleven 羽田機場門市）。
-1. 如果有多張圖片，它們是同一張長收據由上而下分段拍攝的連續照片（可能有重疊行），請自動合併成同一筆收據，切勿重複計算重疊品項！
-2. totalYen 請填寫最終含稅合計金額。
-3. items 包含收據上每一筆購買品項的繁體中文翻譯 (name)、收據日文原文 (jpName)、數量及單價日幣。
-4. 若時間看不清，可用當前日期。
-5. 只回傳純 JSON，不要包含任何 markdown 標籤或額外文字。`;
+1. 【品項翻譯品質要求】items[].name 必須是「道地、自然、台灣人一看就懂的繁體中文」，禁止生硬機翻、禁止保留謎樣縮寫、禁止中日混雜錯字（如羅イズ）：
+   - 依店家上下文還原收據縮寫：
+     • UNIQLO 縮寫：W=女裝、M=男裝、K=童裝、EXW=極暖、UW=超極暖、BL=混紡、ヒートテック=發熱衣/發熱襪（例：WEXWHTカシミヤBL UネックT →「女裝極暖喀什米爾混紡U領發熱衣」）。
+     • 三麗鷗/角色縮寫：MF=米菲兔、SN=史努比、CN=大耳狗、KT=Hello Kitty、MM=美樂蒂、KU=酷洛米、マスコット=玩偶吊飾、マエガミクリップ=劉海髮夾、CHECK=格紋款（不要翻成檢查！）、かがみもち=鏡餅。
+     • 餐飲/咖啡廳：ブレンド=招牌黑咖啡、コーヒーフロート=漂浮冰咖啡、デミカップソーサー=濃縮咖啡杯盤組、ピザトースト=披薩厚片吐司、ソーダ割=蘇打調酒、キツネ=豆皮烏龍麵。
+     • 專有名詞品牌請保留正確英文/日文品牌名勿亂音譯（例如 青山デカーボ=青山DECARBO 鐵盒餅乾、ラ・ガナシュ=La Ganache 巧克力）。
+2. 如果有多張圖片，它們是同一張長收據由上而下分段拍攝的連續照片（可能有重疊行），請自動合併成同一筆收據，切勿重複計算重疊品項！
+3. totalYen 請填寫最終含稅合計金額。
+4. items 包含收據上每一筆購買品項的自然繁體中文名稱 (name)、收據日文原文 (jpName)、數量及單價日幣。
+5. 若時間看不清，可用當前日期。
+6. 只回傳純 JSON，不要包含任何 markdown 標籤或額外文字。`;
 
         const parts = [
           ...imageParts,
