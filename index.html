@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v25</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v26</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -955,19 +955,28 @@
         const gistId = await findOrCreateGist(token);
         if (!gistId) throw new Error('尚未找到雲端 Gist 紀錄');
 
-        const commitsRes = await fetch(`https://api.github.com/gists/${gistId}/commits?per_page=80&t=${Date.now()}`, {
-          headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github.v3+json' }
-        });
-        if (!commitsRes.ok) throw new Error('無法讀取歷史清單 (' + commitsRes.status + ')');
-        const commits = await commitsRes.json();
+        let commits = [];
+        for (let page = 1; page <= 5; page++) {
+          const commitsRes = await fetch(`https://api.github.com/gists/${gistId}/commits?per_page=100&page=${page}&t=${Date.now()}`, {
+            headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github.v3+json' }
+          });
+          if (!commitsRes.ok) {
+            if (page === 1) throw new Error('無法讀取歷史清單 (' + commitsRes.status + ')');
+            break;
+          }
+          const pageCommits = await commitsRes.json();
+          if (!Array.isArray(pageCommits) || pageCommits.length === 0) break;
+          commits = commits.concat(pageCommits);
+          if (pageCommits.length < 100) break;
+        }
 
         let restoredCount = 0;
         const restoredLog = [];
 
-        // 以 6 個為一組平行抓取歷史版本，從最新往舊找
-        for (let i = 0; i < commits.length; i += 6) {
-          const batch = commits.slice(i, i + 6);
-          btn.textContent = `⏳ 掃描進度 ${Math.min(i + 6, commits.length)} / ${commits.length} 版...`;
+        // 以 8 個為一組平行抓取歷史版本，從最新往舊找
+        for (let i = 0; i < commits.length; i += 8) {
+          const batch = commits.slice(i, i + 8);
+          btn.textContent = `⏳ 掃描進度 ${Math.min(i + 8, commits.length)} / ${commits.length} 版...`;
           const revContents = await Promise.all(batch.map(async (c) => {
             try {
               const r = await fetch(`https://api.github.com/gists/${gistId}/${c.version}`, {
@@ -999,7 +1008,7 @@
                 // 優先用 index + price/jpName 對位，或找第一個相同 jpName/price 且尚未填寫的品項
                 let targetIt = null;
                 if (curRec.items[idx] && curRec.items[idx].price === oldIt.price &&
-                    (!oldIt.jpName || curRec.items[idx].jpName === oldIt.jpName)) {
+                    (curRec.items.length === oldRec.items.length || !oldIt.jpName || curRec.items[idx].jpName === oldIt.jpName)) {
                   targetIt = curRec.items[idx];
                 } else {
                   targetIt = curRec.items.find(c =>
@@ -1036,7 +1045,7 @@
           closeSyncModal();
           alert(`🎉 成功從雲端歷史版本找回 ${restoredCount} 筆「購買人 / 備註」資料並已重新同步！\n\n` + restoredLog.slice(0, 12).join('\n'));
         } else {
-          alert('ℹ️ 已掃描完近 80 個雲端歷史版本，均未發現遺失的「購買人 / 備註」紀錄（代表當時可能是在未按儲存或未同步前就被覆蓋了）。');
+          alert(`ℹ️ 已完整掃描全部 ${commits.length} 個雲端歷史版本，未發現其他遺失的「購買人 / 備註」紀錄（代表當時可能是在未按「更新此收據紀錄」或尚未同步前就被覆蓋了）。`);
         }
       } catch (err) {
         alert('❌ 掃描歷史失敗：' + err.message);
