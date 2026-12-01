@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v24</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v25</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -507,6 +507,14 @@
 
       <div id="syncLastTime" class="text-[11px] text-slate-400 hidden">上次同步時間：-</div>
 
+      <div id="restoreHistoryBox" class="hidden bg-amber-50 p-3 rounded-xl border border-amber-200 space-y-2">
+        <div class="text-xs text-amber-900 font-semibold">🕰️ 歷史資料找回</div>
+        <p class="text-[11px] text-amber-700">若先前填寫的「購買人 / 備註」被舊分頁覆蓋掉，可一鍵掃描 GitHub 雲端歷史版本並自動補回！</p>
+        <button type="button" id="btnRestoreHistory" onclick="restoreFromGistHistory()" class="w-full py-2 px-3 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold transition">
+          🔍 掃描雲端歷史找回「購買人 / 備註」
+        </button>
+      </div>
+
       <div class="flex justify-between items-center pt-1">
         <button onclick="syncNowFromModal()" id="btnManualSync" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium hidden">立即手動同步</button>
         <div class="flex gap-2 ml-auto">
@@ -882,10 +890,13 @@
       const token = localStorage.getItem(GITHUB_TOKEN_KEY) || '';
       document.getElementById('githubTokenInput').value = token;
       const manualBtn = document.getElementById('btnManualSync');
+      const restoreBox = document.getElementById('restoreHistoryBox');
       if (token) {
         manualBtn.classList.remove('hidden');
+        if (restoreBox) restoreBox.classList.remove('hidden');
       } else {
         manualBtn.classList.add('hidden');
+        if (restoreBox) restoreBox.classList.add('hidden');
       }
       document.getElementById('syncModal').classList.remove('hidden');
     }
@@ -929,6 +940,110 @@
 
     async function syncNowFromModal() {
       await pullFromGist(false);
+    }
+
+    // 掃描 GitHub Gist 歷史版本找回遺失的購買人 (buyer) 與品項備註 (note)
+    async function restoreFromGistHistory() {
+      const token = localStorage.getItem(GITHUB_TOKEN_KEY);
+      if (!token) return;
+      const btn = document.getElementById('btnRestoreHistory');
+      const oldText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '⏳ 正在掃描雲端歷史版本...';
+
+      try {
+        const gistId = await findOrCreateGist(token);
+        if (!gistId) throw new Error('尚未找到雲端 Gist 紀錄');
+
+        const commitsRes = await fetch(`https://api.github.com/gists/${gistId}/commits?per_page=80&t=${Date.now()}`, {
+          headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github.v3+json' }
+        });
+        if (!commitsRes.ok) throw new Error('無法讀取歷史清單 (' + commitsRes.status + ')');
+        const commits = await commitsRes.json();
+
+        let restoredCount = 0;
+        const restoredLog = [];
+
+        // 以 6 個為一組平行抓取歷史版本，從最新往舊找
+        for (let i = 0; i < commits.length; i += 6) {
+          const batch = commits.slice(i, i + 6);
+          btn.textContent = `⏳ 掃描進度 ${Math.min(i + 6, commits.length)} / ${commits.length} 版...`;
+          const revContents = await Promise.all(batch.map(async (c) => {
+            try {
+              const r = await fetch(`https://api.github.com/gists/${gistId}/${c.version}`, {
+                headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github.v3+json' }
+              });
+              if (!r.ok) return null;
+              const g = await r.json();
+              const f = g.files?.[GIST_FILENAME];
+              if (!f) return null;
+              let txt = f.content;
+              if (f.truncated && f.raw_url) {
+                const rr = await fetch(f.raw_url);
+                txt = await rr.text();
+              }
+              return { version: c.version, committedAt: c.committed_at, data: JSON.parse(txt) };
+            } catch (e) { return null; }
+          }));
+
+          for (const rev of revContents) {
+            if (!rev || !Array.isArray(rev.data)) continue;
+            rev.data.forEach(oldRec => {
+              if (!oldRec.items || !oldRec.items.some(it => it.buyer || it.note)) return;
+              const curRec = receipts.find(r => r.id === oldRec.id) ||
+                receipts.find(r => r.time === oldRec.time && r.totalYen === oldRec.totalYen);
+              if (!curRec || !curRec.items) return;
+
+              oldRec.items.forEach((oldIt, idx) => {
+                if (!oldIt.buyer && !oldIt.note) return;
+                // 優先用 index + price/jpName 對位，或找第一個相同 jpName/price 且尚未填寫的品項
+                let targetIt = null;
+                if (curRec.items[idx] && curRec.items[idx].price === oldIt.price &&
+                    (!oldIt.jpName || curRec.items[idx].jpName === oldIt.jpName)) {
+                  targetIt = curRec.items[idx];
+                } else {
+                  targetIt = curRec.items.find(c =>
+                    ((oldIt.jpName && c.jpName === oldIt.jpName) || c.price === oldIt.price) &&
+                    ((oldIt.buyer && !c.buyer) || (oldIt.note && !c.note))
+                  );
+                }
+                if (targetIt) {
+                  let changed = false;
+                  if (oldIt.buyer && !targetIt.buyer) {
+                    targetIt.buyer = oldIt.buyer;
+                    changed = true;
+                  }
+                  if (oldIt.note && !targetIt.note) {
+                    targetIt.note = oldIt.note;
+                    changed = true;
+                  }
+                  if (changed) {
+                    curRec.updatedAt = Date.now();
+                    restoredCount++;
+                    restoredLog.push(`${curRec.store} · ${targetIt.name} (👤${targetIt.buyer || '-'} 📝${targetIt.note || '-'})`);
+                  }
+                }
+              });
+            });
+          }
+        }
+
+        if (restoredCount > 0) {
+          saveReceiptsToStorage();
+          await pushToGist(true);
+          updateDashboard();
+          renderReceiptTable();
+          closeSyncModal();
+          alert(`🎉 成功從雲端歷史版本找回 ${restoredCount} 筆「購買人 / 備註」資料並已重新同步！\n\n` + restoredLog.slice(0, 12).join('\n'));
+        } else {
+          alert('ℹ️ 已掃描完近 80 個雲端歷史版本，均未發現遺失的「購買人 / 備註」紀錄（代表當時可能是在未按儲存或未同步前就被覆蓋了）。');
+        }
+      } catch (err) {
+        alert('❌ 掃描歷史失敗：' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldText;
+      }
     }
 
     async function findOrCreateGist(token) {
