@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v26</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v27</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -410,6 +410,13 @@
                 <option value="taxfree">🏷️ 僅看退稅</option>
                 <option value="ctbc_matched">🏦 已對中信金額</option>
                 <option value="ctbc_unmatched">⏳ 尚未對中信</option>
+              </select>
+
+              <select id="sortOrder" onchange="renderReceiptTable()" class="text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg focus:outline-none bg-white font-medium text-slate-700">
+                <option value="time_desc" selected>🕒 時間：近 → 遠</option>
+                <option value="time_asc">🕒 時間：遠 → 近</option>
+                <option value="amount_desc">💴 金額：高 → 低</option>
+                <option value="amount_asc">💴 金額：低 → 高</option>
               </select>
 
               <div class="relative flex-1 sm:flex-initial">
@@ -1754,6 +1761,7 @@
         } else {
           receipts.unshift(receiptObj);
         }
+        receipts.sort((a, b) => (b.time || '').localeCompare(a.time || ''));
 
         saveReceiptsToStorage();
         pushToGist(true);
@@ -2049,6 +2057,7 @@
       const filterCat = document.getElementById('filterCategory').value;
       const filterDate = document.getElementById('filterDate')?.value || 'all';
       const filterStatus = document.getElementById('filterStatus')?.value || 'all';
+      const sortOrder = document.getElementById('sortOrder')?.value || 'time_desc';
       const rate = getExchangeRate();
 
       const filtered = receipts.filter(r => {
@@ -2065,6 +2074,13 @@
           (r.notes && r.notes.toLowerCase().includes(search)) ||
           (r.items && r.items.some(i => i.name.toLowerCase().includes(search) || (i.jpName && i.jpName.toLowerCase().includes(search))));
         return matchDate && matchCat && matchStatus && matchSearch;
+      });
+
+      filtered.sort((a, b) => {
+        if (sortOrder === 'time_asc') return (a.time || '').localeCompare(b.time || '');
+        if (sortOrder === 'amount_desc') return (b.totalYen || 0) - (a.totalYen || 0);
+        if (sortOrder === 'amount_asc') return (a.totalYen || 0) - (b.totalYen || 0);
+        return (b.time || '').localeCompare(a.time || '');
       });
 
       const filteredYen = filtered.reduce((acc, r) => acc + (r.isRefundIncome ? -(r.totalYen || 0) : (r.totalYen || 0)), 0);
