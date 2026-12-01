@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v22</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v23</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -851,7 +851,32 @@
     // ==========================================
     const GITHUB_TOKEN_KEY = 'tabimoney_github_token';
     const GITHUB_GIST_ID_KEY = 'tabimoney_gist_id';
+    const DELETED_IDS_KEY = 'tabimoney_deleted_ids';
     const GIST_FILENAME = 'tabimoney-receipts.json';
+    let lastSyncTimestamp = 0;
+
+    function getDeletedIds() {
+      try {
+        return JSON.parse(localStorage.getItem(DELETED_IDS_KEY) || '[]');
+      } catch (e) { return []; }
+    }
+
+    function markIdDeleted(id) {
+      const list = getDeletedIds();
+      if (!list.includes(id)) {
+        list.push(id);
+        localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(list.slice(-100)));
+      }
+    }
+
+    // 切回分頁或從背景喚醒手機 App 時，自動拉取最新雲端資料，避免舊分頁覆蓋新修改
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && localStorage.getItem(GITHUB_TOKEN_KEY)) {
+        if (Date.now() - lastSyncTimestamp > 5000) {
+          pullFromGist(true);
+        }
+      }
+    });
 
     function openSyncModal() {
       const token = localStorage.getItem(GITHUB_TOKEN_KEY) || '';
@@ -969,6 +994,7 @@
           }
         }
         updateSyncStatusUI();
+        lastSyncTimestamp = Date.now();
         if (!silent) {
           closeSyncModal();
           alert('✅ 雲端同步完成！手機與電腦資料已一致。');
@@ -986,6 +1012,51 @@
       updateSyncStatusUI('上傳中...');
       try {
         let gistId = await findOrCreateGist(token);
+
+        // 先拉取雲端最新狀態並以 updatedAt 智慧合併，避免未重整的舊分頁覆蓋其他裝置的修改！
+        if (gistId) {
+          try {
+            const preRes = await fetch(`https://api.github.com/gists/${gistId}?t=${Date.now()}`, {
+              headers: {
+                'Authorization': `token ${token}`,
+                'Accept': 'application/vnd.github.v3+json'
+              }
+            });
+            if (preRes.ok) {
+              const gistData = await preRes.json();
+              const fileObj = gistData.files?.[GIST_FILENAME];
+              if (fileObj) {
+                let rawContent = fileObj.content;
+                if (fileObj.truncated && fileObj.raw_url) {
+                  const rawRes = await fetch(fileObj.raw_url);
+                  rawContent = await rawRes.text();
+                }
+                const cloudReceipts = JSON.parse(rawContent);
+                if (Array.isArray(cloudReceipts)) {
+                  const deletedIds = new Set(getDeletedIds());
+                  const mergedMap = new Map();
+                  cloudReceipts.forEach(c => {
+                    if (!deletedIds.has(c.id)) mergedMap.set(c.id, c);
+                  });
+                  receipts.forEach(l => {
+                    if (deletedIds.has(l.id)) return;
+                    const existing = mergedMap.get(l.id);
+                    if (!existing || (l.updatedAt || 0) >= (existing.updatedAt || 0)) {
+                      mergedMap.set(l.id, l);
+                    }
+                  });
+                  receipts = Array.from(mergedMap.values()).sort((a, b) => (b.time || '').localeCompare(a.time || ''));
+                  saveReceiptsToStorage();
+                  updateDashboard();
+                  renderReceiptTable();
+                }
+              }
+            }
+          } catch (mergeErr) {
+            console.warn('Pre-push merge skipped:', mergeErr);
+          }
+        }
+
         const payload = {
           description: 'TabiMoney 旅日收據記帳雲端同步資料 (私人)',
           public: false,
@@ -1015,6 +1086,7 @@
         if (result.id) {
           localStorage.setItem(GITHUB_GIST_ID_KEY, result.id);
         }
+        lastSyncTimestamp = Date.now();
         updateSyncStatusUI();
       } catch (err) {
         updateSyncStatusUI('同步失敗');
@@ -1543,7 +1615,7 @@
           totalYen = items.reduce((acc, it) => acc + (it.price * it.qty), 0);
         }
 
-        const receiptObj = { id, store, category, time, payment, totalYen, notes, ctbcAmountTwd, taxFree, isRefundIncome, syncedToApp, image, images, items };
+        const receiptObj = { id, store, category, time, payment, totalYen, notes, ctbcAmountTwd, taxFree, isRefundIncome, syncedToApp, image, images, items, updatedAt: Date.now() };
 
         // 檢查是否為編輯舊資料
         const existingIdx = receipts.findIndex(r => r.id === id);
@@ -1646,6 +1718,7 @@
       const idx = receipts.findIndex(r => r.id === id);
       if (idx < 0 || !receipts[idx].items) return;
       receipts[idx].items.sort((a, b) => (a.name || a.jpName || '').localeCompare(b.name || b.jpName || '', 'zh-Hant'));
+      receipts[idx].updatedAt = Date.now();
       saveReceiptsToStorage();
       pushToGist(true);
       renderReceiptTable();
@@ -1656,6 +1729,7 @@
       const idx = receipts.findIndex(r => r.id === id);
       if (idx < 0) return;
       receipts[idx].syncedToApp = !receipts[idx].syncedToApp;
+      receipts[idx].updatedAt = Date.now();
       saveReceiptsToStorage();
       pushToGist(true);
       renderReceiptTable();
@@ -1664,6 +1738,7 @@
     // 刪除收據
     function deleteReceipt(id) {
       if (!confirm('確定要刪除這筆收據紀錄嗎？')) return;
+      markIdDeleted(id);
       receipts = receipts.filter(r => r.id !== id);
       saveReceiptsToStorage();
       pushToGist(true);
@@ -2302,6 +2377,7 @@
         if (idx >= 0) {
           receipts[idx].ctbcAmountTwd = Number(row.amountTwd);
           receipts[idx].ctbcTime = row.time;
+          receipts[idx].updatedAt = Date.now();
           applied++;
         }
       });
