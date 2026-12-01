@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v21</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v22</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -217,6 +217,17 @@
           <form id="receiptForm" novalidate onsubmit="handleSaveReceipt(event)" class="space-y-4">
             <input type="hidden" id="editReceiptId" value="">
             <input type="hidden" id="receiptImageData" value="">
+            <input type="hidden" id="isRefundIncome" value="false">
+
+            <!-- 支出 / 退稅返金(+) 切換 -->
+            <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+              <button type="button" id="btnTypeExpense" onclick="setRecordType(false)" class="py-1.5 px-3 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-xs transition">
+                ➖ 一般消費支出
+              </button>
+              <button type="button" id="btnTypeRefund" onclick="setRecordType(true)" class="py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-emerald-700 transition">
+                ➕ 退稅領回 / 返金 (+)
+              </button>
+            </div>
 
             <div class="grid grid-cols-2 gap-3">
               <div class="col-span-2 sm:col-span-1">
@@ -286,13 +297,13 @@
             </div>
 
             <!-- 總計計算 -->
-            <div class="bg-rose-50/70 p-3 rounded-xl border border-rose-100 flex items-center justify-between">
+            <div id="totalAmountBox" class="bg-rose-50/70 p-3 rounded-xl border border-rose-100 flex items-center justify-between transition">
               <div>
-                <span class="text-xs text-rose-800 font-semibold">總金額 (含稅 JPY)</span>
+                <span id="totalAmountLabel" class="text-xs text-rose-800 font-semibold">總金額 (含稅 JPY)</span>
                 <div class="text-xs text-slate-500">自動換算約 <span id="formConvertedTwd" class="font-bold text-rose-600">NT$ 0</span></div>
               </div>
               <div class="flex items-center gap-1">
-                <span class="text-sm font-bold text-rose-800">¥</span>
+                <span id="totalSignPrefix" class="text-sm font-bold text-rose-800">¥</span>
                 <input type="number" id="totalAmountYen" step="any" min="0" placeholder="0" class="w-28 text-right font-bold text-lg text-rose-700 bg-white border border-rose-200 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-rose-400">
               </div>
             </div>
@@ -1016,11 +1027,47 @@
       return isNaN(val) || val <= 0 ? 0.212 : val;
     }
 
+    function setRecordType(isRefund) {
+      document.getElementById('isRefundIncome').value = isRefund ? 'true' : 'false';
+      const btnExp = document.getElementById('btnTypeExpense');
+      const btnRef = document.getElementById('btnTypeRefund');
+      const box = document.getElementById('totalAmountBox');
+      const label = document.getElementById('totalAmountLabel');
+      const sign = document.getElementById('totalSignPrefix');
+      const input = document.getElementById('totalAmountYen');
+      const twd = document.getElementById('formConvertedTwd');
+
+      if (isRefund) {
+        btnRef.className = 'py-1.5 px-3 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-xs transition';
+        btnExp.className = 'py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-rose-600 transition';
+        box.className = 'bg-emerald-50/80 p-3 rounded-xl border border-emerald-200 flex items-center justify-between transition';
+        label.textContent = '退稅領回 / 返金金額 (+ JPY)';
+        label.className = 'text-xs text-emerald-800 font-semibold';
+        sign.textContent = '+¥';
+        sign.className = 'text-sm font-bold text-emerald-700';
+        input.className = 'w-28 text-right font-bold text-lg text-emerald-700 bg-white border border-emerald-200 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-emerald-400';
+        twd.className = 'font-bold text-emerald-600';
+        document.getElementById('isTaxFree').checked = true;
+      } else {
+        btnExp.className = 'py-1.5 px-3 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-xs transition';
+        btnRef.className = 'py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-emerald-700 transition';
+        box.className = 'bg-rose-50/70 p-3 rounded-xl border border-rose-100 flex items-center justify-between transition';
+        label.textContent = '總金額 (含稅 JPY)';
+        label.className = 'text-xs text-rose-800 font-semibold';
+        sign.textContent = '¥';
+        sign.className = 'text-sm font-bold text-rose-800';
+        input.className = 'w-28 text-right font-bold text-lg text-rose-700 bg-white border border-rose-200 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-rose-400';
+        twd.className = 'font-bold text-rose-600';
+      }
+      calculateFormTotal();
+    }
+
     function calculateFormTotal() {
       const yen = parseFloat(document.getElementById('totalAmountYen').value) || 0;
       const rate = getExchangeRate();
       const twd = Math.round(yen * rate);
-      document.getElementById('formConvertedTwd').textContent = `NT$ ${twd.toLocaleString()}`;
+      const isRefund = document.getElementById('isRefundIncome')?.value === 'true';
+      document.getElementById('formConvertedTwd').textContent = `${isRefund ? '+' : ''}NT$ ${twd.toLocaleString()}`;
     }
 
     // API Key 相關常數
@@ -1267,6 +1314,7 @@
   "category": "便利商店|美食餐飲|藥妝購物|電器動漫|交通票券|住宿飯店|伴手禮品|娛樂門票|其他雜支",
   "payment": "信用卡|Suica / PASMO|現金|PayPay",
   "taxFree": false,
+  "isRefundIncome": false,
   "totalYen": 數字,
   "items": [
     {"name": "繁體中文品名翻譯", "jpName": "收據上的日文原文", "qty": 1, "price": 單價日圓數字}
@@ -1295,7 +1343,8 @@
         if (parsed.category) document.getElementById('category').value = parsed.category;
         if (parsed.payment) document.getElementById('paymentMethod').value = parsed.payment;
         document.getElementById('isTaxFree').checked = !!parsed.taxFree;
-        if (parsed.totalYen) document.getElementById('totalAmountYen').value = parsed.totalYen;
+        setRecordType(!!parsed.isRefundIncome);
+        if (parsed.totalYen) document.getElementById('totalAmountYen').value = Math.abs(parsed.totalYen);
         if (parsed.notes) document.getElementById('receiptNotes').value = parsed.notes;
 
         clearItemsContainer();
@@ -1467,6 +1516,7 @@
         const ctbcVal = parseFloat(document.getElementById('ctbcAmountTwd').value);
         const ctbcAmountTwd = !isNaN(ctbcVal) && ctbcVal > 0 ? ctbcVal : null;
         const taxFree = document.getElementById('isTaxFree').checked;
+        const isRefundIncome = document.getElementById('isRefundIncome').value === 'true';
         const syncedToApp = document.getElementById('syncedToApp').checked;
         const image = currentReceiptImages[0] || document.getElementById('receiptImageData').value;
         const images = currentReceiptImages.length > 0 ? [...currentReceiptImages] : (image ? [image] : []);
@@ -1493,7 +1543,7 @@
           totalYen = items.reduce((acc, it) => acc + (it.price * it.qty), 0);
         }
 
-        const receiptObj = { id, store, category, time, payment, totalYen, notes, ctbcAmountTwd, taxFree, syncedToApp, image, images, items };
+        const receiptObj = { id, store, category, time, payment, totalYen, notes, ctbcAmountTwd, taxFree, isRefundIncome, syncedToApp, image, images, items };
 
         // 檢查是否為編輯舊資料
         const existingIdx = receipts.findIndex(r => r.id === id);
@@ -1519,6 +1569,7 @@
     function resetReceiptForm() {
       document.getElementById('receiptForm').reset();
       document.getElementById('editReceiptId').value = '';
+      setRecordType(false);
       clearImagePreview();
       clearItemsContainer();
       initDefaultDateTime();
@@ -1543,6 +1594,7 @@
       document.getElementById('receiptNotes').value = rec.notes || '';
       document.getElementById('ctbcAmountTwd').value = rec.ctbcAmountTwd || '';
       document.getElementById('isTaxFree').checked = !!rec.taxFree;
+      setRecordType(!!rec.isRefundIncome);
       document.getElementById('syncedToApp').checked = !!rec.syncedToApp;
       document.getElementById('submitBtnText').textContent = '更新此收據紀錄';
 
@@ -1628,10 +1680,13 @@
       const dates = new Set();
 
       receipts.forEach(r => {
-        totalYen += (r.totalYen || 0);
+        const signedYen = r.isRefundIncome ? -(r.totalYen || 0) : (r.totalYen || 0);
+        totalYen += signedYen;
         if (r.items) totalItems += r.items.length;
         if (r.time) dates.add(r.time.slice(0, 10));
-        catTotals[r.category] = (catTotals[r.category] || 0) + (r.totalYen || 0);
+        if (!r.isRefundIncome) {
+          catTotals[r.category] = (catTotals[r.category] || 0) + (r.totalYen || 0);
+        }
       });
 
       const totalTwd = Math.round(totalYen * rate);
@@ -1729,7 +1784,8 @@
         const dailyTotals = {};
         receipts.forEach(r => {
           const date = r.time ? r.time.slice(0, 10) : '未知日期';
-          dailyTotals[date] = (dailyTotals[date] || 0) + (r.totalYen || 0);
+          const signedYen = r.isRefundIncome ? -(r.totalYen || 0) : (r.totalYen || 0);
+          dailyTotals[date] = (dailyTotals[date] || 0) + signedYen;
         });
 
         const sortedDates = Object.keys(dailyTotals).sort();
@@ -1765,7 +1821,7 @@
         const d = r.time.slice(0, 10);
         if (!dateMap[d]) dateMap[d] = { count: 0, yen: 0 };
         dateMap[d].count += 1;
-        dateMap[d].yen += (r.totalYen || 0);
+        dateMap[d].yen += r.isRefundIncome ? -(r.totalYen || 0) : (r.totalYen || 0);
       });
 
       const sortedDates = Object.keys(dateMap).sort((a, b) => b.localeCompare(a));
@@ -1806,7 +1862,7 @@
         return matchDate && matchCat && matchStatus && matchSearch;
       });
 
-      const filteredYen = filtered.reduce((acc, r) => acc + (r.totalYen || 0), 0);
+      const filteredYen = filtered.reduce((acc, r) => acc + (r.isRefundIncome ? -(r.totalYen || 0) : (r.totalYen || 0)), 0);
       document.getElementById('tableBadgeCount').textContent = `${filtered.length} 筆 · ¥${filteredYen.toLocaleString()}`;
 
       if (filtered.length === 0) {
@@ -1858,11 +1914,15 @@
           </button>
         ` : '';
 
-        const taxFreeBadge = r.taxFree ? `
+        const taxFreeBadge = r.isRefundIncome ? `
+          <span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-700 border border-emerald-300">
+            ➕ 退稅返金 (+)
+          </span>
+        ` : (r.taxFree ? `
           <span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-medium bg-emerald-100 text-emerald-700 border border-emerald-200">
             🏷️ 已退稅
           </span>
-        ` : '';
+        ` : '');
 
         const appCheckBtn = `
           <button type="button" onclick="toggleSyncedToApp('${r.id}')" class="mt-2 inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-xl border transition cursor-pointer ${r.syncedToApp ? 'bg-blue-50 text-blue-700 border-blue-300 font-semibold' : 'bg-slate-50 text-slate-500 border-slate-200 hover:bg-slate-100'}">
@@ -1895,8 +1955,8 @@
 
               <!-- 金額與操作 -->
               <div class="text-right shrink-0">
-                <div class="text-base font-bold text-rose-600 font-mono">¥ ${r.totalYen.toLocaleString()}</div>
-                <div class="text-xs text-slate-400 font-medium">約 NT$ ${twd.toLocaleString()}</div>
+                <div class="text-base font-bold font-mono ${r.isRefundIncome ? 'text-emerald-600' : 'text-rose-600'}">${r.isRefundIncome ? '+' : ''}¥ ${r.totalYen.toLocaleString()}</div>
+                <div class="text-xs text-slate-400 font-medium">約 ${r.isRefundIncome ? '+' : ''}NT$ ${twd.toLocaleString()}</div>
                 ${r.ctbcAmountTwd ? `<div class="text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded-md mt-1 inline-block font-mono">🏦 中信回報 NT$ ${Number(r.ctbcAmountTwd).toLocaleString()}</div>` : ''}
                 <div class="flex items-center justify-end gap-1.5 mt-2">
                   <button onclick="editReceipt('${r.id}')" title="編輯" class="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded">
@@ -2309,9 +2369,11 @@
       csvContent += '帳戶,幣種,記錄類型,主類別,子類別,金額,手續費,折扣,名稱,商家,日期,時間,專案,描述,標籤,對象\n';
 
       targetList.forEach(r => {
-        const cat = getMozeCategory(r);
+        const isRefund = !!r.isRefundIncome;
+        const recordType = isRefund ? '收入' : '支出';
+        const cat = isRefund ? { main: '收入', sub: '臨時收入' } : getMozeCategory(r);
         const account = getMozeAccount(r.payment);
-        const amount = -(Math.abs(r.totalYen || 0)); // MOZE 支出為負數
+        const amount = isRefund ? Math.abs(r.totalYen || 0) : -(Math.abs(r.totalYen || 0)); // 退稅返金為正數(+)，支出為負數(-)
         const dtParts = (r.time || '').split('T');
         const dateStr = dtParts[0] ? dtParts[0].replace(/-/g, '/') : '';
         const timeStr = dtParts[1] ? dtParts[1].slice(0, 5) : '12:00';
@@ -2331,13 +2393,13 @@
         const baseTag = (document.getElementById('mozeTagInput')?.value || '2026銀杏聖誕旅').trim();
         const tagList = [];
         if (baseTag) tagList.push(baseTag);
-        if (r.taxFree) tagList.push('退稅');
+        if (r.taxFree || isRefund) tagList.push('退稅');
         const tags = tagList.join(',');
 
         const row = [
           `"${account.replace(/"/g, '""')}"`,
           '"JPY"',
-          '"支出"',
+          `"${recordType}"`,
           `"${cat.main}"`,
           `"${cat.sub}"`,
           amount,
