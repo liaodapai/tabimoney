@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v28</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v29</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -320,15 +320,19 @@
               </label>
             </div>
 
-            <!-- 備註說明 & 中信回報實刷金額 -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <!-- 備註說明 & 中信請款台幣與海外手續費 -->
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <div class="sm:col-span-2">
                 <label class="block text-xs font-semibold text-slate-700 mb-1">備註 / 旅遊標籤 (選填)</label>
                 <input type="text" id="receiptNotes" placeholder="例：晴空塔伴手禮、退稅5%、宵夜" class="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none">
               </div>
               <div>
-                <label class="block text-xs font-semibold text-teal-700 mb-1">🏦 中信回報實刷 (NT$)</label>
-                <input type="number" id="ctbcAmountTwd" min="0" step="any" placeholder="例：2530" class="w-full text-xs px-3 py-2 border border-teal-200 bg-teal-50/40 rounded-lg focus:ring-2 focus:ring-teal-500 focus:outline-none font-mono font-semibold text-teal-800">
+                <label class="block text-xs font-semibold text-teal-700 mb-1">🏦 中信請款 (NT$)</label>
+                <input type="number" id="ctbcAmountTwd" min="0" step="any" placeholder="例：2515" class="w-full text-xs px-3 py-2 border border-teal-200 bg-teal-50/40 rounded-lg focus:ring-2 focus:ring-teal-500 focus:outline-none font-mono font-semibold text-teal-800">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-amber-700 mb-1">💸 海外手續費 (NT$)</label>
+                <input type="number" id="ctbcFeeTwd" min="0" step="any" placeholder="例：38" class="w-full text-xs px-3 py-2 border border-amber-200 bg-amber-50/40 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none font-mono font-semibold text-amber-800">
               </div>
             </div>
 
@@ -587,7 +591,7 @@
 
       <div class="overflow-y-auto space-y-4 pr-1 flex-1">
         <p class="text-xs text-slate-500 leading-relaxed">
-          上傳中信 Email 截圖（或直接貼上 Email 表格文字），系統會用<strong>日期時間</strong>自動比對您的收據（同時支援台灣/日本 1 小時時差），對到的就會把「中信回報實刷台幣金額」放上收據卡片！
+          上傳中信 Email 截圖、貼上 Email 表格文字，或直接貼上中信網銀<strong>「未出帳單明細」CSV</strong>，系統會自動配對「請款台幣金額」與「國外交易手續費」放上收據卡片！
         </p>
 
         <!-- 上傳截圖或貼上文字 -->
@@ -600,9 +604,9 @@
           </label>
 
           <div class="flex flex-col space-y-1.5">
-            <textarea id="ctbcPasteTextarea" rows="3" placeholder="或直接從 Email 複製表格文字貼到這，按下方解析..." class="w-full text-[11px] font-mono p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 focus:outline-none"></textarea>
+            <textarea id="ctbcPasteTextarea" rows="3" placeholder="可貼上「未出帳單明細」CSV（含國外交易手續費）或 Email 表格文字..." class="w-full text-[11px] font-mono p-2.5 border border-slate-300 rounded-xl focus:ring-2 focus:ring-teal-500 focus:outline-none"></textarea>
             <button type="button" onclick="parseCtbcText()" class="py-1.5 px-3 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-semibold transition">
-              解析貼上的 Email 文字
+              解析貼上的中信明細
             </button>
           </div>
         </div>
@@ -649,11 +653,19 @@
         <input type="text" id="mozeTagInput" value="2026銀杏聖誕旅" class="w-full text-xs px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none font-medium text-slate-800">
       </div>
 
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">💳 信用卡匯出幣別 / 手續費模式（MOZE 格式）</label>
+        <select id="mozeCurrencyMode" class="w-full text-xs px-3 py-2 border border-slate-300 rounded-xl bg-white focus:ring-2 focus:ring-emerald-500 focus:outline-none font-medium text-slate-800">
+          <option value="twd_billed" selected>匯出「中信請款台幣 + 手續費」（推薦，100% 對齊帳單）</option>
+          <option value="jpy_with_fee_row">保留「日幣原價」＋手續費另列 TWD 筆（MOZE 雙行格式）</option>
+        </select>
+      </div>
+
       <div class="space-y-2.5">
         <button onclick="exportToMozeCSV()" class="w-full p-3.5 bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white rounded-xl text-left shadow-md shadow-emerald-100 transition flex items-center justify-between">
           <div>
             <div class="text-sm font-bold">📱 匯出 MOZE 3.0 專用格式 (.csv)</div>
-            <div class="text-[11px] text-emerald-50 mt-0.5">含帳號、幣種(JPY)、主/子類別、負數金額、商家、日期時間與中文+日文描述</div>
+            <div class="text-[11px] text-emerald-50 mt-0.5">含帳號、幣種(TWD/JPY)、負數金額與手續費、商家、日期時間與中文+日文描述</div>
           </div>
           <i data-lucide="chevron-right" class="w-5 h-5 shrink-0"></i>
         </button>
@@ -1123,7 +1135,7 @@
             `店家：${cand.store}\n` +
             `時間：${(cand.time || '').replace('T', ' ')}\n` +
             `金額：¥${(cand.totalYen || 0).toLocaleString()}（${cand.payment || ''}）\n` +
-            (cand.ctbcAmountTwd ? `中信實刷：NT$ ${cand.ctbcAmountTwd}\n` : '') +
+            (cand.ctbcAmountTwd ? `中信實刷：NT$ ${cand.ctbcAmountTwd}${cand.ctbcFeeTwd ? ` (手續費 NT$ ${cand.ctbcFeeTwd})` : ''}\n` : '') +
             `品項：${itemSummary || '無'}`
           );
           if (ok) {
@@ -1819,6 +1831,9 @@
         const notes = document.getElementById('receiptNotes').value.trim();
         const ctbcVal = parseFloat(document.getElementById('ctbcAmountTwd').value);
         const ctbcAmountTwd = !isNaN(ctbcVal) && ctbcVal > 0 ? ctbcVal : null;
+        const ctbcFeeRaw = document.getElementById('ctbcFeeTwd').value.trim();
+        const ctbcFeeVal = parseFloat(ctbcFeeRaw);
+        const ctbcFeeTwd = ctbcFeeRaw !== '' && !isNaN(ctbcFeeVal) && ctbcFeeVal >= 0 ? ctbcFeeVal : null;
         const taxFree = document.getElementById('isTaxFree').checked;
         const isRefundIncome = document.getElementById('isRefundIncome').value === 'true';
         const syncedToApp = document.getElementById('syncedToApp').checked;
@@ -1847,7 +1862,7 @@
           totalYen = items.reduce((acc, it) => acc + (it.price * it.qty), 0);
         }
 
-        const receiptObj = { id, store, category, time, payment, totalYen, notes, ctbcAmountTwd, taxFree, isRefundIncome, syncedToApp, image, images, items, updatedAt: Date.now() };
+        const receiptObj = { id, store, category, time, payment, totalYen, notes, ctbcAmountTwd, ctbcFeeTwd, taxFree, isRefundIncome, syncedToApp, image, images, items, updatedAt: Date.now() };
 
         // 檢查是否為編輯舊資料
         const existingIdx = receipts.findIndex(r => r.id === id);
@@ -1898,6 +1913,7 @@
       document.getElementById('totalAmountYen').value = rec.totalYen;
       document.getElementById('receiptNotes').value = rec.notes || '';
       document.getElementById('ctbcAmountTwd').value = rec.ctbcAmountTwd || '';
+      document.getElementById('ctbcFeeTwd').value = rec.ctbcFeeTwd ?? '';
       document.getElementById('isTaxFree').checked = !!rec.taxFree;
       setRecordType(!!rec.isRefundIncome);
       document.getElementById('syncedToApp').checked = !!rec.syncedToApp;
@@ -2273,7 +2289,7 @@
               <div class="text-right shrink-0">
                 <div class="text-base font-bold font-mono ${r.isRefundIncome ? 'text-emerald-600' : 'text-rose-600'}">${r.isRefundIncome ? '+' : ''}¥ ${r.totalYen.toLocaleString()}</div>
                 <div class="text-xs text-slate-400 font-medium">約 ${r.isRefundIncome ? '+' : ''}NT$ ${twd.toLocaleString()}</div>
-                ${r.ctbcAmountTwd ? `<div class="text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded-md mt-1 inline-block font-mono">🏦 中信回報 NT$ ${Number(r.ctbcAmountTwd).toLocaleString()}</div>` : ''}
+                ${r.ctbcAmountTwd ? `<div class="text-[11px] font-bold text-teal-700 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded-md mt-1 inline-block font-mono">🏦 中信請款 NT$ ${Number(r.ctbcAmountTwd).toLocaleString()}${r.ctbcFeeTwd > 0 ? ` <span class="text-amber-700 font-semibold">(+手續費 NT$ ${Number(r.ctbcFeeTwd).toLocaleString()})</span>` : ''}</div>` : ''}
                 <div class="flex items-center justify-end gap-1.5 mt-2">
                   <button onclick="editReceipt('${r.id}')" title="編輯" class="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded">
                     <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
@@ -2494,14 +2510,75 @@
       }
     }
 
+    function splitCsvLine(line) {
+      const result = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') {
+            cur += '"';
+            i++;
+          } else {
+            inQuotes = !inQuotes;
+          }
+        } else if (ch === ',' && !inQuotes) {
+          result.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      result.push(cur.trim());
+      return result;
+    }
+
     function parseCtbcText() {
       const text = document.getElementById('ctbcPasteTextarea').value.trim();
       if (!text) {
-        alert('請先貼上中信 Email 表格文字！');
+        alert('請先貼上中信「未出帳單明細」CSV 或 Email 表格文字！');
         return;
       }
 
-      // 逐行或區塊比對 YYYY/MM/DD HH:mm 與 $1,670 元
+      const rawLines = text.replace(/\r/g, '\n').split('\n').map(l => l.trim()).filter(Boolean);
+      const csvRows = [];
+      let isCsvMode = false;
+
+      for (const line of rawLines) {
+        if (/^\d+,\d{4}\/\d{1,2}\/\d{1,2},\d{4}\/\d{1,2}\/\d{1,2},/.test(line)) {
+          isCsvMode = true;
+          const cols = splitCsvLine(line);
+          if (cols.length < 6) continue;
+          const dParts = cols[1].split('/');
+          const dateStr = `${dParts[0]}-${dParts[1].padStart(2, '0')}-${dParts[2].padStart(2, '0')}`;
+          const merchant = (cols[3] || '').trim();
+          const amt = parseFloat((cols[5] || '').replace(/,/g, ''));
+          if (isNaN(amt)) continue;
+
+          if (merchant === '國外交易手續費') {
+            const prev = csvRows[csvRows.length - 1];
+            if (prev && prev.time === dateStr && prev.feeTwd === 0 && amt > 0) {
+              prev.feeTwd = amt;
+            }
+          } else if (amt > 0) {
+            csvRows.push({
+              time: dateStr,
+              dateOnly: true,
+              amountTwd: amt,
+              feeTwd: 0,
+              merchant: merchant || '中信請款'
+            });
+          }
+        }
+      }
+
+      if (isCsvMode && csvRows.length > 0) {
+        matchAndRenderCtbc(csvRows);
+        return;
+      }
+
+      // 備用：比對中信 Email 表格文字 YYYY/MM/DD HH:mm 與 $1,670 元
       const normalized = text.replace(/\r/g, '\n');
       const regex = /(\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2})\s+(\d{1,2}:\d{2})[\s\S]{0,60}?[$￥NT\s]*([\d,]+)\s*元?([^\n]*)/g;
       const rows = [];
@@ -2516,59 +2593,125 @@
         if (amountTwd > 0) {
           rows.push({
             time: `${dateStr}T${timeStr}`,
+            dateOnly: false,
             amountTwd,
+            feeTwd: 0,
             merchant: merchant || '中信刷卡'
           });
         }
       }
 
       if (rows.length === 0) {
-        alert('無法從貼上的文字中找到日期時間與金額，請確認是否包含如 2026/11/28 15:32 與 $1,480 元！');
+        alert('無法從貼上的文字中找到中信請款日期與金額，請確認是否貼上完整「未出帳單明細」CSV 或 Email 消費通知！');
         return;
       }
       matchAndRenderCtbc(rows);
     }
 
-    function findBestReceiptForCtbc(ctbcRow) {
-      const ctbcMs = new Date(ctbcRow.time).getTime();
-      if (isNaN(ctbcMs)) return null;
-      const rate = getExchangeRate();
-      const ctbcDate = ctbcRow.time.slice(0, 10);
+    const CTBC_MERCHANT_HINTS = [
+      ['UENOOKACHIMATI', /はやし田|御徒町/i],
+      ['ASICS', /ASICS/i],
+      ['YAMASHIRO', /Yamashiroya/i],
+      ['STARBUCKS', /STARBUCKS/i],
+      ['JAPANPOST', /日本郵便/i],
+      ['SUNDRUG', /サンドラッグ/i],
+      ['NIKKO RUSKCAFE', /NIKKO RUSK/i],
+      ['NASUNORASUKUYASAN', /NASUのラスク/i],
+      ['NIKKO PUDDING', /日光ぷりん亭/i],
+      ['NIKKOCASTELLA', /日光カステラ本舗/i],
+      ['SOUVENIRS YASHIO', /やしお/i],
+      ['DON QUIXOTE', /ドン・キホーテ/i],
+      ['UNIQLO', /UNIQLO/i],
+      ['FAMILY MART', /FamilyMart/i],
+      ['THE SQUARE HOTEL', /SQUARE HOTEL|スクエアホテル/i],
+      ['GINZATONKATSUSAITO', /ギンザトンカツサイトウ/i],
+      ['NAGAIEN', /永井園/i],
+      ['MIZUGURUMA', /水車物産店/i],
+      ['HANAAN', /ホテル花庵/i],
+      ['HISHIYADAI', /ヒシャダイイチバイテン/i],
+      ['NAMMA', /南摩/i],
+      ['GOEN CAFE', /GOEN Cafe/i],
+      ['UESHIMA', /上島珈琲店/i],
+      ['VELOCE', /VELOCE/i],
+      ['LAWSON', /LAWSON/i],
+      ['SHAKESHACK', /SHAKE SHACK/i],
+      ['ATOREEBISU', /恵比寿/i],
+      ['ROARCOFFEE', /ROAR COFFEE/i],
+      ['STADIUMSTREET', /Swallows|スタジアム/i],
+      ['TERON COFFEE', /TERON COFFEE/i],
+      ['YOKOHAMAAKARENGA', /CANDY TOWN|Nordika/i],
+      ['YOKOHAMAMORES', /BEAMS/i],
+      ['LUMINE YOKOHAMA', /REPOS russet|ルミネ横浜/i],
+      ['AFURI', /AFURI/i],
+      ['MARKIS', /HOKA|みなとみらい/i],
+      ['ROKU', /魯久/i],
+      ['COCOKARA', /ココカラファイン/i],
+      ['MENONODERA', /おのでら/i]
+    ];
 
-      let bestId = '';
-      let bestScore = Infinity;
+    function scoreReceiptForCtbc(ctbcRow, r, rate) {
+      if (!r.time || !(r.totalYen > 0)) return Infinity;
+      const isCard = !!(r.payment && r.payment.includes('信用'));
 
-      receipts.forEach(r => {
-        if (!r.time) return;
-        const recMs = new Date(r.time).getTime();
-        if (isNaN(recMs)) return;
+      if (ctbcRow.dateOnly) {
+        if (!isCard) return Infinity;
+        if (r.time.slice(0, 10) !== ctbcRow.time) return Infinity;
+        const estTwd = r.totalYen * rate;
+        const amtDiffRatio = ctbcRow.amountTwd > 0 ? Math.abs(estTwd - ctbcRow.amountTwd) / ctbcRow.amountTwd : 1;
+        if (amtDiffRatio > 0.12) return Infinity;
 
-        // 同時檢查「相同時間」以及「台日 1 小時時差 (收據日本時間比中信台灣時間快 60 分鐘)」
-        const diffSameTzMin = Math.abs(recMs - ctbcMs) / 60000;
-        const diffJstToTstMin = Math.abs((recMs - 3600000) - ctbcMs) / 60000;
-        const minTimeDiff = Math.min(diffSameTzMin, diffJstToTstMin);
-
-        // 必須在 ±45 分鐘內才視為自動時間比對命中
-        if (minTimeDiff <= 45) {
-          const estTwd = (r.totalYen || 0) * rate;
-          const amtDiffRatio = ctbcRow.amountTwd > 0 ? Math.abs(estTwd - ctbcRow.amountTwd) / ctbcRow.amountTwd : 1;
-          // 綜合時間差 + 金額誤差評分 (優先信用卡)
-          const cardPenalty = (r.payment && r.payment.includes('信用')) ? 0 : 15;
-          const score = minTimeDiff + (amtDiffRatio * 60) + cardPenalty;
-          if (score < bestScore) {
-            bestScore = score;
-            bestId = r.id;
+        const mUpper = (ctbcRow.merchant || '').toUpperCase();
+        let merchantBonus = 30;
+        for (const [key, pattern] of CTBC_MERCHANT_HINTS) {
+          if (mUpper.includes(key)) {
+            merchantBonus = pattern.test(r.store || '') ? 0 : 80;
+            break;
           }
         }
-      });
+        // 以實際日本請款常見匯率 ~0.2072 排序微調，避免同日兩筆價近碰撞
+        const rateDiff = Math.abs((ctbcRow.amountTwd / r.totalYen) - 0.2072) * 500;
+        return merchantBonus + (amtDiffRatio * 100) + rateDiff;
+      }
 
-      return bestId || null;
+      const ctbcMs = new Date(ctbcRow.time).getTime();
+      const recMs = new Date(r.time).getTime();
+      if (isNaN(ctbcMs) || isNaN(recMs)) return Infinity;
+
+      const diffSameTzMin = Math.abs(recMs - ctbcMs) / 60000;
+      const diffJstToTstMin = Math.abs((recMs - 3600000) - ctbcMs) / 60000;
+      const minTimeDiff = Math.min(diffSameTzMin, diffJstToTstMin);
+      if (minTimeDiff > 45) return Infinity;
+
+      const estTwd = r.totalYen * rate;
+      const amtDiffRatio = ctbcRow.amountTwd > 0 ? Math.abs(estTwd - ctbcRow.amountTwd) / ctbcRow.amountTwd : 1;
+      const cardPenalty = isCard ? 0 : 15;
+      return minTimeDiff + (amtDiffRatio * 60) + cardPenalty;
     }
 
     function matchAndRenderCtbc(rows) {
-      ctbcParsedRows = rows.map(row => ({
+      const rate = getExchangeRate();
+      const candidates = [];
+      rows.forEach((row, rowIdx) => {
+        receipts.forEach(r => {
+          const score = scoreReceiptForCtbc(row, r, rate);
+          if (score < Infinity) {
+            candidates.push({ rowIdx, receiptId: r.id, score });
+          }
+        });
+      });
+      candidates.sort((a, b) => a.score - b.score);
+
+      const assignedByRow = new Array(rows.length).fill('');
+      const usedReceiptIds = new Set();
+      for (const cand of candidates) {
+        if (assignedByRow[cand.rowIdx] || usedReceiptIds.has(cand.receiptId)) continue;
+        assignedByRow[cand.rowIdx] = cand.receiptId;
+        usedReceiptIds.add(cand.receiptId);
+      }
+
+      ctbcParsedRows = rows.map((row, idx) => ({
         ...row,
-        matchedReceiptId: findBestReceiptForCtbc(row) || ''
+        matchedReceiptId: assignedByRow[idx] || ''
       }));
 
       const matchedCount = ctbcParsedRows.filter(r => r.matchedReceiptId).length;
@@ -2592,9 +2735,10 @@
           <div class="p-3 rounded-xl border ${row.matchedReceiptId ? 'border-teal-200 bg-teal-50/40' : 'border-slate-200 bg-slate-50'} space-y-2">
             <div class="flex items-center justify-between gap-2">
               <div>
-                <div class="text-xs font-bold text-slate-800 flex items-center gap-2">
+                <div class="text-xs font-bold text-slate-800 flex flex-wrap items-center gap-2">
                   <span>${displayTime}</span>
                   <span class="text-teal-700 font-mono">NT$ ${Number(row.amountTwd).toLocaleString()}</span>
+                  ${row.feeTwd > 0 ? `<span class="text-amber-700 font-mono text-[11px]">(+手續費 NT$ ${Number(row.feeTwd).toLocaleString()})</span>` : ''}
                 </div>
                 <div class="text-[11px] text-slate-500">${escapeHtml(row.merchant || '暫無商店資訊')}</div>
               </div>
@@ -2617,6 +2761,7 @@
         const idx = receipts.findIndex(r => r.id === row.matchedReceiptId);
         if (idx >= 0) {
           receipts[idx].ctbcAmountTwd = Number(row.amountTwd);
+          receipts[idx].ctbcFeeTwd = row.feeTwd > 0 ? Number(row.feeTwd) : (row.dateOnly ? 0 : (receipts[idx].ctbcFeeTwd ?? null));
           receipts[idx].ctbcTime = row.time;
           receipts[idx].updatedAt = Date.now();
           applied++;
@@ -2632,7 +2777,7 @@
       pushToGist(true);
       renderReceiptTable();
       closeCtbcModal();
-      alert(`🎉 成功將 ${applied} 筆中信回報金額放上收據卡片，並已同步雲端！`);
+      alert(`🎉 成功將 ${applied} 筆中信請款與手續費更新上收據卡片，並已同步雲端！`);
     }
 
     function openExportModal() {
@@ -2672,9 +2817,10 @@
       return '中信ANA';
     }
 
-    // 匯出 MOZE 3.0 相容 CSV (100% 對齊使用者的 MOZE 帳本欄位與分類)
+    // 匯出 MOZE 3.0 相容 CSV (100% 對齊使用者的 MOZE 帳本欄位、幣別與手續費格式)
     function exportToMozeCSV() {
       const onlyUnsynced = document.getElementById('exportOnlyUnsynced')?.checked;
+      const mode = document.getElementById('mozeCurrencyMode')?.value || 'twd_billed';
       const targetList = onlyUnsynced ? receipts.filter(r => !r.syncedToApp) : receipts;
 
       if (targetList.length === 0) {
@@ -2690,7 +2836,16 @@
         const recordType = isRefund ? '收入' : '支出';
         const cat = isRefund ? { main: '收入', sub: '臨時收入' } : getMozeCategory(r);
         const account = getMozeAccount(r.payment);
-        const amount = isRefund ? Math.abs(r.totalYen || 0) : -(Math.abs(r.totalYen || 0)); // 退稅返金為正數(+)，支出為負數(-)
+        const isCard = !!(r.payment && r.payment.includes('信用'));
+        const hasCtbcTwd = isCard && !isRefund && r.ctbcAmountTwd > 0;
+        const feeTwd = (r.ctbcFeeTwd && r.ctbcFeeTwd > 0) ? Math.abs(r.ctbcFeeTwd) : 0;
+        const useTwdSingleRow = (mode === 'twd_billed' && hasCtbcTwd);
+
+        const currency = useTwdSingleRow ? 'TWD' : 'JPY';
+        const rawAmt = useTwdSingleRow ? r.ctbcAmountTwd : (r.totalYen || 0);
+        const amount = isRefund ? Math.abs(rawAmt) : -(Math.abs(rawAmt));
+        const feeCol = useTwdSingleRow && feeTwd > 0 ? -feeTwd : 0;
+
         const dtParts = (r.time || '').split('T');
         const dateStr = dtParts[0] ? dtParts[0].replace(/-/g, '/') : '';
         const timeStr = dtParts[1] ? dtParts[1].slice(0, 5) : '12:00';
@@ -2703,7 +2858,10 @@
         });
 
         const descParts = [];
-        if (r.ctbcAmountTwd) descParts.push(`🏦 中信實刷：NT$ ${Number(r.ctbcAmountTwd).toLocaleString()}`);
+        if (hasCtbcTwd) {
+          const feeText = feeTwd > 0 ? ` + 海外手續費 NT$ ${feeTwd.toLocaleString()}` : '';
+          descParts.push(`💴 日幣原價：¥${(r.totalYen || 0).toLocaleString()}（🏦 中信請款 NT$ ${Number(r.ctbcAmountTwd).toLocaleString()}${feeText}）`);
+        }
         if (r.notes) descParts.push(`【備註】${r.notes}`);
         if (itemsLines.length > 0) descParts.push(itemsLines.join('\n'));
         const fullDesc = descParts.join('\n');
@@ -2715,12 +2873,12 @@
 
         const row = [
           `"${account.replace(/"/g, '""')}"`,
-          '"JPY"',
+          `"${currency}"`,
           `"${recordType}"`,
           `"${cat.main}"`,
           `"${cat.sub}"`,
           amount,
-          0,
+          feeCol,
           0,
           '""',
           `"${r.store.replace(/"/g, '""')}"`,
@@ -2732,6 +2890,30 @@
           '""'
         ];
         csvContent += row.join(',') + '\n';
+
+        // 若選「保留日幣原價 + 手續費另列 TWD 筆」，補一行 MOZE 手續費紀錄
+        if (!useTwdSingleRow && isCard && !isRefund && feeTwd > 0) {
+          const feeDesc = `海外交易手續費（日幣 ¥${(r.totalYen || 0).toLocaleString()}，中信請款 NT$ ${Number(r.ctbcAmountTwd || 0).toLocaleString()}）`;
+          const feeRow = [
+            `"${account.replace(/"/g, '""')}"`,
+            '"TWD"',
+            '"手續費"',
+            '"手續費"',
+            '"手續費"',
+            -feeTwd,
+            0,
+            0,
+            '""',
+            `"${r.store.replace(/"/g, '""')}"`,
+            `"${dateStr}"`,
+            `"${timeStr}"`,
+            '""',
+            `"${feeDesc.replace(/"/g, '""')}"`,
+            `"${tags}"`,
+            '""'
+          ];
+          csvContent += feeRow.join(',') + '\n';
+        }
       });
 
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -2767,10 +2949,13 @@
 
       const rate = getExchangeRate();
       let csvContent = '\uFEFF'; // UTF-8 BOM
-      csvContent += '收據ID,消費時間,店家名稱,消費分類,支付方式,是否退稅,已記帳到APP,日圓金額(JPY),預估台幣(TWD),中信回報實刷(TWD),備註,購買明細品項\n';
+      csvContent += '收據ID,消費時間,店家名稱,消費分類,支付方式,是否退稅,已記帳到APP,日圓金額(JPY),預估台幣(TWD),中信請款(TWD),海外手續費(TWD),中信合計含手續費(TWD),備註,購買明細品項\n';
 
       targetList.forEach(r => {
         const twd = Math.round(r.totalYen * rate);
+        const ctbcAmt = r.ctbcAmountTwd || '';
+        const ctbcFee = r.ctbcFeeTwd ?? '';
+        const ctbcTotal = r.ctbcAmountTwd ? (Number(r.ctbcAmountTwd) + Number(r.ctbcFeeTwd || 0)) : '';
         const itemsStr = (r.items || []).map(i => `${i.name}${i.jpName ? '(' + i.jpName + ')' : ''}*${i.qty}(¥${i.price})`).join('; ');
         const row = [
           `"${r.id}"`,
@@ -2782,7 +2967,9 @@
           `"${r.syncedToApp ? '是' : '否'}"`,
           r.totalYen,
           twd,
-          r.ctbcAmountTwd || '',
+          ctbcAmt,
+          ctbcFee,
+          ctbcTotal,
           `"${(r.notes || '').replace(/"/g, '""')}"`,
           `"${itemsStr.replace(/"/g, '""')}"`
         ];
