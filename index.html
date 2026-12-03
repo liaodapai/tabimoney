@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v27</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v28</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -516,9 +516,12 @@
 
       <div id="restoreHistoryBox" class="hidden bg-amber-50 p-3 rounded-xl border border-amber-200 space-y-2">
         <div class="text-xs text-amber-900 font-semibold">🕰️ 歷史資料找回</div>
-        <p class="text-[11px] text-amber-700">若先前填寫的「購買人 / 備註」被舊分頁覆蓋掉，可一鍵掃描 GitHub 雲端歷史版本並自動補回！</p>
+        <p class="text-[11px] text-amber-700">若先前填寫的「購買人 / 備註」被覆蓋，或不小心整張收據誤刪，可從 GitHub 雲端歷史版本找回！</p>
         <button type="button" id="btnRestoreHistory" onclick="restoreFromGistHistory()" class="w-full py-2 px-3 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-semibold transition">
           🔍 掃描雲端歷史找回「購買人 / 備註」
+        </button>
+        <button type="button" id="btnRestoreDeletedReceipts" onclick="restoreDeletedReceiptsFromGistHistory()" class="w-full py-2 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold transition">
+          🗑️ 掃描雲端歷史找回「誤刪收據」
         </button>
       </div>
 
@@ -949,6 +952,42 @@
       await pullFromGist(false);
     }
 
+    async function fetchGistCommits(token, gistId, maxPages = 5, perPage = 100) {
+      let commits = [];
+      for (let page = 1; page <= maxPages; page++) {
+        const commitsRes = await fetch(`https://api.github.com/gists/${gistId}/commits?per_page=${perPage}&page=${page}&t=${Date.now()}`, {
+          headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github.v3+json' }
+        });
+        if (!commitsRes.ok) {
+          if (page === 1) throw new Error('無法讀取歷史清單 (' + commitsRes.status + ')');
+          break;
+        }
+        const pageCommits = await commitsRes.json();
+        if (!Array.isArray(pageCommits) || pageCommits.length === 0) break;
+        commits = commits.concat(pageCommits);
+        if (pageCommits.length < perPage) break;
+      }
+      return commits;
+    }
+
+    async function fetchGistRevisionJson(token, gistId, commit) {
+      try {
+        const r = await fetch(`https://api.github.com/gists/${gistId}/${commit.version}`, {
+          headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github.v3+json' }
+        });
+        if (!r.ok) return null;
+        const g = await r.json();
+        const f = g.files?.[GIST_FILENAME];
+        if (!f) return null;
+        let txt = f.content;
+        if (f.truncated && f.raw_url) {
+          const rr = await fetch(f.raw_url);
+          txt = await rr.text();
+        }
+        return { version: commit.version, committedAt: commit.committed_at, data: JSON.parse(txt) };
+      } catch (e) { return null; }
+    }
+
     // 掃描 GitHub Gist 歷史版本找回遺失的購買人 (buyer) 與品項備註 (note)
     async function restoreFromGistHistory() {
       const token = localStorage.getItem(GITHUB_TOKEN_KEY);
@@ -962,21 +1001,7 @@
         const gistId = await findOrCreateGist(token);
         if (!gistId) throw new Error('尚未找到雲端 Gist 紀錄');
 
-        let commits = [];
-        for (let page = 1; page <= 5; page++) {
-          const commitsRes = await fetch(`https://api.github.com/gists/${gistId}/commits?per_page=100&page=${page}&t=${Date.now()}`, {
-            headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github.v3+json' }
-          });
-          if (!commitsRes.ok) {
-            if (page === 1) throw new Error('無法讀取歷史清單 (' + commitsRes.status + ')');
-            break;
-          }
-          const pageCommits = await commitsRes.json();
-          if (!Array.isArray(pageCommits) || pageCommits.length === 0) break;
-          commits = commits.concat(pageCommits);
-          if (pageCommits.length < 100) break;
-        }
-
+        const commits = await fetchGistCommits(token, gistId, 5, 100);
         let restoredCount = 0;
         const restoredLog = [];
 
@@ -984,23 +1009,7 @@
         for (let i = 0; i < commits.length; i += 8) {
           const batch = commits.slice(i, i + 8);
           btn.textContent = `⏳ 掃描進度 ${Math.min(i + 8, commits.length)} / ${commits.length} 版...`;
-          const revContents = await Promise.all(batch.map(async (c) => {
-            try {
-              const r = await fetch(`https://api.github.com/gists/${gistId}/${c.version}`, {
-                headers: { 'Authorization': `token ${token}`, 'Accept': 'application/vnd.github.v3+json' }
-              });
-              if (!r.ok) return null;
-              const g = await r.json();
-              const f = g.files?.[GIST_FILENAME];
-              if (!f) return null;
-              let txt = f.content;
-              if (f.truncated && f.raw_url) {
-                const rr = await fetch(f.raw_url);
-                txt = await rr.text();
-              }
-              return { version: c.version, committedAt: c.committed_at, data: JSON.parse(txt) };
-            } catch (e) { return null; }
-          }));
+          const revContents = await Promise.all(batch.map(c => fetchGistRevisionJson(token, gistId, c)));
 
           for (const rev of revContents) {
             if (!rev || !Array.isArray(rev.data)) continue;
@@ -1056,6 +1065,92 @@
         }
       } catch (err) {
         alert('❌ 掃描歷史失敗：' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldText;
+      }
+    }
+
+    // 掃描近期雲端歷史版本找回誤刪的整張收據（含原圖與明細）
+    async function restoreDeletedReceiptsFromGistHistory() {
+      const token = localStorage.getItem(GITHUB_TOKEN_KEY);
+      if (!token) return;
+      const btn = document.getElementById('btnRestoreDeletedReceipts');
+      const oldText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '⏳ 正在掃描近期雲端版本...';
+
+      try {
+        const gistId = await findOrCreateGist(token);
+        if (!gistId) throw new Error('尚未找到雲端 Gist 紀錄');
+
+        const commits = await fetchGistCommits(token, gistId, 1, 35);
+        const currentIds = new Set(receipts.map(r => r.id));
+        const currentTimeAmt = new Set(receipts.map(r => `${r.time}|${r.totalYen}`));
+        const candidates = new Map();
+
+        for (let i = 0; i < commits.length; i += 8) {
+          const batch = commits.slice(i, i + 8);
+          btn.textContent = `⏳ 搜尋誤刪紀錄 ${Math.min(i + 8, commits.length)} / ${commits.length} 版...`;
+          const revContents = await Promise.all(batch.map(c => fetchGistRevisionJson(token, gistId, c)));
+          for (const rev of revContents) {
+            if (!rev || !Array.isArray(rev.data)) continue;
+            rev.data.forEach(oldRec => {
+              if (!oldRec || !oldRec.id) return;
+              const key = `${oldRec.time}|${oldRec.totalYen}`;
+              if (currentIds.has(oldRec.id) || currentTimeAmt.has(key)) return;
+              if (!candidates.has(key)) {
+                candidates.set(key, oldRec);
+              }
+            });
+          }
+        }
+
+        const missingList = Array.from(candidates.values()).slice(0, 12);
+        if (missingList.length === 0) {
+          alert(`ℹ️ 已掃描近期 ${commits.length} 個雲端版本，目前沒有發現遺失或誤刪的收據。`);
+          return;
+        }
+
+        let restoredCount = 0;
+        const restoredLog = [];
+        const deletedList = getDeletedIds();
+
+        for (const cand of missingList) {
+          const itemSummary = (cand.items || []).slice(0, 3).map(it => it.name).join('、');
+          const ok = confirm(
+            `從雲端歷史找到一筆目前帳本沒有的收據，要還原嗎？\n\n` +
+            `店家：${cand.store}\n` +
+            `時間：${(cand.time || '').replace('T', ' ')}\n` +
+            `金額：¥${(cand.totalYen || 0).toLocaleString()}（${cand.payment || ''}）\n` +
+            (cand.ctbcAmountTwd ? `中信實刷：NT$ ${cand.ctbcAmountTwd}\n` : '') +
+            `品項：${itemSummary || '無'}`
+          );
+          if (ok) {
+            const restored = JSON.parse(JSON.stringify(cand));
+            const oldId = restored.id;
+            restored.id = 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+            restored.updatedAt = Date.now();
+            receipts.push(restored);
+            const idx = deletedList.indexOf(oldId);
+            if (idx >= 0) deletedList.splice(idx, 1);
+            restoredCount++;
+            restoredLog.push(`${restored.store} (${(restored.time || '').slice(0, 16)} · ¥${(restored.totalYen || 0).toLocaleString()})`);
+          }
+        }
+
+        if (restoredCount > 0) {
+          localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(deletedList));
+          receipts.sort((a, b) => (b.time || '').localeCompare(a.time || ''));
+          saveReceiptsToStorage();
+          await pushToGist(true);
+          updateDashboard();
+          renderReceiptTable();
+          closeSyncModal();
+          alert(`🎉 已成功還原 ${restoredCount} 筆收據並同步到雲端！\n\n` + restoredLog.join('\n'));
+        }
+      } catch (err) {
+        alert('❌ 掃描誤刪收據失敗：' + err.message);
       } finally {
         btn.disabled = false;
         btn.textContent = oldText;
