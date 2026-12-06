@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v34</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v35</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -639,9 +639,9 @@
     </div>
   </div>
 
-  <!-- 匯出選項 Modal (支援 MOZE 3.0 格式) -->
+  <!-- 匯出選項 Modal (支援 MOZE 3.0 格式 + 家人分帳/購買人明細表) -->
   <div id="exportModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
       <div class="flex items-center justify-between">
         <h3 class="font-bold text-slate-900 flex items-center gap-2">
           <i data-lucide="download" class="w-5 h-5 text-emerald-600"></i>
@@ -698,6 +698,43 @@
           </div>
           <i data-lucide="chevron-right" class="w-5 h-5 shrink-0 text-slate-400"></i>
         </button>
+      </div>
+
+      <!-- 購買人 / 家人分帳明細表 (與 MOZE 無關) -->
+      <div class="pt-3 border-t border-slate-200 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <h4 class="text-xs font-bold text-blue-900 flex items-center gap-1.5">
+            <span>👨‍👩‍👧‍👦 購買人 / 家人分帳明細表</span>
+            <span class="text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded-full">與 MOZE 無關</span>
+          </h4>
+        </div>
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          依「購買人 👤」逐件列出商品、數量、單價與匯率換算（不受上方「僅匯出未記帳」限制；會套用上方所選日期範圍）。
+        </p>
+
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">👤 選擇要匯出的購買人</label>
+          <select id="exportBuyerSelect" class="w-full text-xs px-3 py-2 border border-blue-200 bg-blue-50/40 rounded-xl focus:ring-2 focus:ring-blue-500 focus:outline-none font-semibold text-blue-900">
+            <option value="__any__">🛍️ 所有已標購買人 / 代購明細</option>
+          </select>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button type="button" onclick="exportBuyerCSV()" class="p-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-left shadow-sm transition flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold">📊 下載分帳表 (.csv)</div>
+              <div class="text-[10px] text-blue-100 mt-0.5">Excel / Google 試算表用</div>
+            </div>
+            <i data-lucide="download" class="w-4 h-4 shrink-0"></i>
+          </button>
+          <button type="button" onclick="copyBuyerTextSummary()" class="p-3 bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 rounded-xl text-left transition flex items-center justify-between">
+            <div>
+              <div class="text-xs font-bold">📋 複製 LINE 明細</div>
+              <div class="text-[10px] text-blue-600 mt-0.5">一鍵複製傳給家人</div>
+            </div>
+            <i data-lucide="copy" class="w-4 h-4 shrink-0"></i>
+          </button>
+        </div>
       </div>
     </div>
   </div>
@@ -2180,12 +2217,8 @@
       }
     }
 
-    // 更新購買人篩選下拉選單
-    function updateBuyerFilterOptions() {
-      const select = document.getElementById('filterBuyer');
-      if (!select) return;
-      const currentVal = select.value;
-
+    // 統計各購買人件數與金額（共用邏輯）
+    function getBuyerSummaryMap() {
       const buyerMap = {};
       let anyBuyerReceipts = 0;
       receipts.forEach(r => {
@@ -2195,12 +2228,21 @@
           const b = (i.buyer || '').trim();
           if (!b) return;
           if (!buyerMap[b]) buyerMap[b] = { count: 0, yen: 0 };
-          buyerMap[b].count += (i.qty || 1);
-          buyerMap[b].yen += (i.price || 0) * (i.qty || 1);
+          buyerMap[b].count += (Number(i.qty) || 1);
+          buyerMap[b].yen += (Number(i.price) || 0) * (Number(i.qty) || 1);
         });
       });
-
       const buyers = Object.keys(buyerMap).sort((a, b) => buyerMap[b].yen - buyerMap[a].yen);
+      return { buyerMap, buyers, anyBuyerReceipts };
+    }
+
+    // 更新購買人篩選下拉選單
+    function updateBuyerFilterOptions() {
+      const select = document.getElementById('filterBuyer');
+      if (!select) return;
+      const currentVal = select.value;
+
+      const { buyerMap, buyers, anyBuyerReceipts } = getBuyerSummaryMap();
       select.innerHTML = `<option value="all">👤 所有購買人</option>` +
         (anyBuyerReceipts > 0 ? `<option value="__any__">🛍️ 有標購買人 / 代購 (${anyBuyerReceipts}筆)</option>` : '') +
         buyers.map(b => `<option value="${escapeHtml(b)}">👤 ${escapeHtml(b)} (${buyerMap[b].count}件 · ¥${buyerMap[b].yen.toLocaleString()})</option>`).join('');
@@ -2279,7 +2321,10 @@
           const label = filterBuyer === '__any__' ? '所有已標購買人品項' : `購買人「${escapeHtml(filterBuyer)}」`;
           buyerBanner.innerHTML = `
             <span class="font-semibold">👤 ${label}：共 ${filtered.length} 筆收據 / ${buyerItemCount} 件商品 · 品項明細合計 <strong class="text-rose-600 font-mono">¥${buyerItemYen.toLocaleString()}</strong>（約 NT$ ${Math.round(buyerItemYen * rate).toLocaleString()}）</span>
-            <button type="button" onclick="document.getElementById('filterBuyer').value='all'; renderReceiptTable();" class="text-[11px] bg-white hover:bg-blue-100 text-blue-700 px-2 py-0.5 rounded border border-blue-200 font-medium">清除購買人篩選</button>
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="openExportModal()" class="text-[11px] bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-0.5 rounded font-medium shadow-xs">📥 匯出分帳明細</button>
+              <button type="button" onclick="document.getElementById('filterBuyer').value='all'; renderReceiptTable();" class="text-[11px] bg-white hover:bg-blue-100 text-blue-700 px-2 py-0.5 rounded border border-blue-200 font-medium">清除購買人篩選</button>
+            </div>
           `;
           buyerBanner.classList.remove('hidden');
         } else {
@@ -2902,6 +2947,20 @@
           sortedDates.map(d => `<option value="${d}">${d}（${dateCounts[d].all} 筆，未匯入 ${dateCounts[d].unsynced} 筆）</option>`).join('');
         sel.value = sortedDates.includes(mainFilterDate) ? mainFilterDate : 'all';
       }
+      const buyerSel = document.getElementById('exportBuyerSelect');
+      if (buyerSel) {
+        const { buyerMap, buyers, anyBuyerReceipts } = getBuyerSummaryMap();
+        const mainFilterBuyer = document.getElementById('filterBuyer')?.value || 'all';
+        buyerSel.innerHTML =
+          `<option value="__any__">🛍️ 所有已標購買人 / 代購明細 (${anyBuyerReceipts}筆收據)</option>` +
+          buyers.map(b => `<option value="${escapeHtml(b)}">👤 ${escapeHtml(b)} (${buyerMap[b].count}件 · ¥${buyerMap[b].yen.toLocaleString()})</option>`).join('') +
+          `<option value="all">📦 全部品項（含未標購買人）</option>`;
+        if (buyers.includes(mainFilterBuyer) || mainFilterBuyer === '__any__') {
+          buyerSel.value = mainFilterBuyer;
+        } else {
+          buyerSel.value = buyers.length === 1 ? buyers[0] : '__any__';
+        }
+      }
       document.getElementById('exportModal').classList.remove('hidden');
     }
 
@@ -3116,15 +3175,175 @@
         csvContent += row.join(',') + '\n';
       });
 
+      downloadCsvBlob(csvContent, `TabiMoney_日本收據記帳_${new Date().toISOString().slice(0, 10)}.csv`);
+      closeExportModal();
+    }
+
+    function downloadCsvBlob(csvContent, filename) {
       const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.setAttribute('href', url);
-      link.setAttribute('download', `TabiMoney_日本收據記帳_${new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute('download', filename);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    }
+
+    // 整理購買人 / 家人分帳明細資料（依時間由遠到近，方便對帳）
+    function collectBuyerExportData(buyerFilter, dateFilter) {
+      const fallbackRate = getExchangeRate();
+      const sortedReceipts = [...receipts]
+        .filter(r => dateFilter === 'all' || (r.time && r.time.startsWith(dateFilter)))
+        .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+
+      const rows = [];
+      const receiptIdSet = new Set();
+      let totalQty = 0;
+      let totalYen = 0;
+      let totalTwd = 0;
+      const byBuyer = {};
+
+      sortedReceipts.forEach(r => {
+        const hasCtbc = Number(r.ctbcAmountTwd) > 0 && Number(r.totalYen) > 0;
+        const ctbcTotalTwd = hasCtbc ? (Number(r.ctbcAmountTwd) + Number(r.ctbcFeeTwd || 0)) : 0;
+        const effectiveRate = hasCtbc ? (ctbcTotalTwd / Number(r.totalYen)) : fallbackRate;
+        const rateLabel = hasCtbc
+          ? (Number(r.ctbcFeeTwd) > 0 ? `中信帳單含手續費 (${effectiveRate.toFixed(4)})` : `中信帳單 (${effectiveRate.toFixed(4)})`)
+          : `參考匯率 (${fallbackRate})`;
+
+        (r.items || []).forEach(item => {
+          const itemBuyer = (item.buyer || '').trim();
+          const matched = buyerFilter === 'all' || (buyerFilter === '__any__' ? !!itemBuyer : itemBuyer === buyerFilter);
+          if (!matched) return;
+
+          const qty = Number(item.qty) || 1;
+          const price = Number(item.price) || 0;
+          const lineYen = qty * price;
+          const lineTwd = Math.round(lineYen * effectiveRate);
+          const buyerDisplay = itemBuyer || '未標購買人';
+
+          receiptIdSet.add(r.id);
+          totalQty += qty;
+          totalYen += lineYen;
+          totalTwd += lineTwd;
+          if (!byBuyer[buyerDisplay]) byBuyer[buyerDisplay] = { qty: 0, yen: 0, twd: 0 };
+          byBuyer[buyerDisplay].qty += qty;
+          byBuyer[buyerDisplay].yen += lineYen;
+          byBuyer[buyerDisplay].twd += lineTwd;
+
+          rows.push({
+            buyer: buyerDisplay,
+            time: (r.time || '').replace('T', ' '),
+            store: r.store || '',
+            name: item.name || '',
+            jpName: item.jpName || '',
+            qty,
+            price,
+            lineYen,
+            lineTwd,
+            rateLabel,
+            taxFree: !!r.taxFree,
+            note: item.note || ''
+          });
+        });
+      });
+
+      return { rows, receiptCount: receiptIdSet.size, totalQty, totalYen, totalTwd, byBuyer };
+    }
+
+    function getBuyerExportLabel(buyerFilter) {
+      if (buyerFilter === '__any__') return '所有購買人';
+      if (buyerFilter === 'all') return '全部品項';
+      return buyerFilter;
+    }
+
+    // 匯出購買人 / 家人分帳 Excel CSV（與 MOZE 無關）
+    function exportBuyerCSV() {
+      const buyerFilter = document.getElementById('exportBuyerSelect')?.value || '__any__';
+      const dateFilter = document.getElementById('exportDateFilter')?.value || 'all';
+      const { rows, receiptCount, totalQty, totalYen, totalTwd, byBuyer } = collectBuyerExportData(buyerFilter, dateFilter);
+
+      if (rows.length === 0) {
+        alert('所選條件下沒有符合的購買人商品明細喔！');
+        return;
+      }
+
+      const escCsv = val => `"${String(val ?? '').replace(/"/g, '""')}"`;
+      let csvContent = '\uFEFF';
+      csvContent += '購買人,消費時間,店家名稱,品項名稱(中文),日文原文,數量,單價(JPY),小計(JPY),預估台幣(TWD),匯率依據,免稅註記,品項備註\n';
+
+      rows.forEach(row => {
+        csvContent += [
+          escCsv(row.buyer),
+          escCsv(row.time),
+          escCsv(row.store),
+          escCsv(row.name),
+          escCsv(row.jpName),
+          row.qty,
+          row.price,
+          row.lineYen,
+          row.lineTwd,
+          escCsv(row.rateLabel),
+          escCsv(row.taxFree ? '此筆有辦退稅(單價若為未稅請參考收據)' : ''),
+          escCsv(row.note)
+        ].join(',') + '\n';
+      });
+
+      csvContent += '\n';
+      const buyerNames = Object.keys(byBuyer);
+      if (buyerNames.length > 1) {
+        buyerNames.forEach(b => {
+          csvContent += [escCsv(`${b} 小計`), '', '', escCsv(`${byBuyer[b].qty} 件商品`), '', byBuyer[b].qty, '', byBuyer[b].yen, byBuyer[b].twd, '', '', ''].join(',') + '\n';
+        });
+      }
+      csvContent += [escCsv('總計'), '', '', escCsv(`共 ${receiptCount} 筆收據 / ${totalQty} 件商品`), '', totalQty, '', totalYen, totalTwd, '', '', ''].join(',') + '\n';
+
+      const buyerLabel = getBuyerExportLabel(buyerFilter).replace(/[\\/:*?"<>|]/g, '_');
+      const dateSuffix = dateFilter !== 'all' ? dateFilter : new Date().toISOString().slice(0, 10);
+      downloadCsvBlob(csvContent, `家人分帳明細_${buyerLabel}_${dateSuffix}.csv`);
       closeExportModal();
+    }
+
+    // 複製購買人文字明細（方便直接貼給家人 / LINE）
+    async function copyBuyerTextSummary() {
+      const buyerFilter = document.getElementById('exportBuyerSelect')?.value || '__any__';
+      const dateFilter = document.getElementById('exportDateFilter')?.value || 'all';
+      const { rows, receiptCount, totalQty, totalYen, totalTwd } = collectBuyerExportData(buyerFilter, dateFilter);
+
+      if (rows.length === 0) {
+        alert('所選條件下沒有符合的購買人商品明細喔！');
+        return;
+      }
+
+      const buyerLabel = getBuyerExportLabel(buyerFilter);
+      const dateLabel = dateFilter === 'all' ? '全部日期' : dateFilter;
+      const lines = [
+        `📋 【${buyerLabel}】日本代購分帳明細（${dateLabel}）`,
+        `合計：共 ${receiptCount} 筆收據 / ${totalQty} 件商品｜¥${totalYen.toLocaleString()}（約 NT$ ${totalTwd.toLocaleString()}）`,
+        '--------------------'
+      ];
+
+      let lastHeader = '';
+      rows.forEach(row => {
+        const header = `📅 ${row.time}｜${row.store}${row.taxFree ? '（退稅單，品項價若為未稅請留意稅金）' : ''}`;
+        if (header !== lastHeader) {
+          lines.push('', header);
+          lastHeader = header;
+        }
+        const prefix = (buyerFilter === '__any__' || buyerFilter === 'all') ? `[${row.buyer}] ` : '';
+        const noteStr = row.note ? `（${row.note}）` : '';
+        lines.push(`・${prefix}${row.name} × ${row.qty}：¥${row.lineYen.toLocaleString()}（約 NT$ ${row.lineTwd.toLocaleString()}）${noteStr}`);
+      });
+
+      const text = lines.join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        alert(`✅ 已複製「${buyerLabel}」共 ${totalQty} 件商品明細（¥${totalYen.toLocaleString()} / 約 NT$ ${totalTwd.toLocaleString()}），可直接貼到 LINE 給家人看！`);
+      } catch (err) {
+        window.prompt('請按 Ctrl+C 複製以下明細給家人：', text);
+      }
     }
 
     function escapeHtml(text) {
