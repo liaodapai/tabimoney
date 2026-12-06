@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v32</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v33</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -649,6 +649,13 @@
         <input type="checkbox" id="exportOnlyUnsynced" checked class="w-4 h-4 accent-blue-600 rounded">
         <span class="text-xs font-semibold text-blue-800">僅匯出「尚未勾選已記帳到記帳APP」的紀錄（避免重複匯入）</span>
       </label>
+
+      <div>
+        <label class="block text-xs font-semibold text-slate-700 mb-1">📅 匯出日期範圍（可只選某一天測試匯入！）</label>
+        <select id="exportDateFilter" class="w-full text-xs px-3 py-2 border border-rose-200 bg-rose-50/40 rounded-xl focus:ring-2 focus:ring-emerald-500 focus:outline-none font-semibold text-rose-800">
+          <option value="all">全部日期</option>
+        </select>
+      </div>
 
       <div>
         <label class="block text-xs font-semibold text-slate-700 mb-1">📂 MOZE 專案名稱（選填，預設留白）</label>
@@ -2796,11 +2803,38 @@
     }
 
     function openExportModal() {
+      const sel = document.getElementById('exportDateFilter');
+      if (sel) {
+        const onlyUnsynced = document.getElementById('exportOnlyUnsynced')?.checked;
+        const dateCounts = {};
+        receipts.forEach(r => {
+          const d = (r.time || '').slice(0, 10);
+          if (!d) return;
+          if (!dateCounts[d]) dateCounts[d] = { all: 0, unsynced: 0 };
+          dateCounts[d].all++;
+          if (!r.syncedToApp) dateCounts[d].unsynced++;
+        });
+        const sortedDates = Object.keys(dateCounts).sort((a, b) => b.localeCompare(a));
+        const mainFilterDate = document.getElementById('filterDate')?.value || 'all';
+        sel.innerHTML = `<option value="all">📅 全部日期（共 ${receipts.length} 筆）</option>` +
+          sortedDates.map(d => `<option value="${d}">${d}（${dateCounts[d].all} 筆，未匯入 ${dateCounts[d].unsynced} 筆）</option>`).join('');
+        sel.value = sortedDates.includes(mainFilterDate) ? mainFilterDate : 'all';
+      }
       document.getElementById('exportModal').classList.remove('hidden');
     }
 
     function closeExportModal() {
       document.getElementById('exportModal').classList.add('hidden');
+    }
+
+    function getExportTargetList() {
+      const onlyUnsynced = document.getElementById('exportOnlyUnsynced')?.checked;
+      const dateFilter = document.getElementById('exportDateFilter')?.value || 'all';
+      return receipts.filter(r => {
+        if (onlyUnsynced && r.syncedToApp) return false;
+        if (dateFilter !== 'all' && !(r.time && r.time.startsWith(dateFilter))) return false;
+        return true;
+      });
     }
 
     // 依照使用者現有 MOZE 帳本設定精準對應主/子類別與帳戶
@@ -2837,11 +2871,12 @@
     // 匯出 MOZE 3.0 相容 CSV (100% 對齊使用者的 MOZE 帳本欄位、幣別與手續費格式)
     function exportToMozeCSV() {
       const onlyUnsynced = document.getElementById('exportOnlyUnsynced')?.checked;
+      const dateFilter = document.getElementById('exportDateFilter')?.value || 'all';
       const mode = document.getElementById('mozeCurrencyMode')?.value || 'twd_billed';
-      const targetList = onlyUnsynced ? receipts.filter(r => !r.syncedToApp) : receipts;
+      const targetList = getExportTargetList();
 
       if (targetList.length === 0) {
-        alert(onlyUnsynced ? '目前所有紀錄都已標記為「已記帳到記帳APP」囉！若要全部重新匯出，請取消上方勾選。' : '目前尚無記帳紀錄可供匯出');
+        alert(onlyUnsynced ? '所選範圍內的所有紀錄都已標記為「已記帳到記帳APP」囉！若要重新匯出，請取消上方勾選。' : '所選範圍內尚無記帳紀錄可供匯出');
         return;
       }
 
@@ -2941,7 +2976,8 @@
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.setAttribute('href', url);
-      link.setAttribute('download', `MOZE_日本記帳匯入_${new Date().toISOString().slice(0, 10)}.csv`);
+      const dateSuffix = dateFilter !== 'all' ? dateFilter : new Date().toISOString().slice(0, 10);
+      link.setAttribute('download', `MOZE_日本記帳匯入_${dateSuffix}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -2949,7 +2985,7 @@
       // 若為「僅匯出未記帳」模式，貼心提示可自動標記為已記帳
       if (onlyUnsynced) {
         if (confirm(`✅ 已成功匯出 ${targetList.length} 筆 MOZE 格式資料！\n\n是否要順便幫您把這 ${targetList.length} 筆自動打勾標記為「✅ 已記帳到記帳APP」？`)) {
-          targetList.forEach(item => { item.syncedToApp = true; });
+          targetList.forEach(item => { item.syncedToApp = true; item.updatedAt = Date.now(); });
           saveReceiptsToStorage();
           pushToGist(true);
           renderReceiptTable();
@@ -2961,10 +2997,11 @@
     // 匯出一般 Excel CSV (Excel 友善，含 UTF-8 BOM)
     function exportToCSV() {
       const onlyUnsynced = document.getElementById('exportOnlyUnsynced')?.checked;
-      const targetList = onlyUnsynced ? receipts.filter(r => !r.syncedToApp) : receipts;
+      const dateFilter = document.getElementById('exportDateFilter')?.value || 'all';
+      const targetList = getExportTargetList();
 
       if (targetList.length === 0) {
-        alert(onlyUnsynced ? '目前所有紀錄都已標記為「已記帳到記帳APP」囉！若要全部匯出，請取消上方勾選。' : '目前尚無記帳紀錄可供匯出');
+        alert(onlyUnsynced ? '所選範圍內的所有紀錄都已標記為「已記帳到記帳APP」囉！若要重新匯出，請取消上方勾選。' : '所選範圍內尚無記帳紀錄可供匯出');
         return;
       }
 
