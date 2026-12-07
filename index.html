@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v35</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v36</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -2309,18 +2309,23 @@
         if (filterBuyer !== 'all') {
           let buyerItemCount = 0;
           let buyerItemYen = 0;
+          let buyerItemTwd = 0;
           filtered.forEach(r => {
+            const { effectiveRate } = getReceiptEffectiveRate(r, rate);
             (r.items || []).forEach(i => {
               const b = (i.buyer || '').trim();
               if ((filterBuyer === '__any__' && b) || b === filterBuyer) {
-                buyerItemCount += (i.qty || 1);
-                buyerItemYen += (i.price || 0) * (i.qty || 1);
+                const qty = Number(i.qty) || 1;
+                const lineYen = (Number(i.price) || 0) * qty;
+                buyerItemCount += qty;
+                buyerItemYen += lineYen;
+                buyerItemTwd += Math.round(lineYen * effectiveRate);
               }
             });
           });
           const label = filterBuyer === '__any__' ? '所有已標購買人品項' : `購買人「${escapeHtml(filterBuyer)}」`;
           buyerBanner.innerHTML = `
-            <span class="font-semibold">👤 ${label}：共 ${filtered.length} 筆收據 / ${buyerItemCount} 件商品 · 品項明細合計 <strong class="text-rose-600 font-mono">¥${buyerItemYen.toLocaleString()}</strong>（約 NT$ ${Math.round(buyerItemYen * rate).toLocaleString()}）</span>
+            <span class="font-semibold">👤 ${label}：共 ${filtered.length} 筆收據 / ${buyerItemCount} 件商品 · 品項明細合計 <strong class="text-rose-600 font-mono">¥${buyerItemYen.toLocaleString()}</strong>（約 NT$ ${buyerItemTwd.toLocaleString()}）</span>
             <div class="flex items-center gap-1.5">
               <button type="button" onclick="openExportModal()" class="text-[11px] bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-0.5 rounded font-medium shadow-xs">📥 匯出分帳明細</button>
               <button type="button" onclick="document.getElementById('filterBuyer').value='all'; renderReceiptTable();" class="text-[11px] bg-white hover:bg-blue-100 text-blue-700 px-2 py-0.5 rounded border border-blue-200 font-medium">清除購買人篩選</button>
@@ -2347,6 +2352,7 @@
         // 品項明細 HTML
         let itemsHtml = '';
         if (r.items && r.items.length > 0) {
+          const { hasCtbc, effectiveRate } = getReceiptEffectiveRate(r, rate);
           itemsHtml = `
             <div class="mt-2.5 bg-slate-50 rounded-xl p-2.5 text-xs text-slate-600 border border-slate-100 space-y-1">
               <div class="flex items-center justify-between mb-1">
@@ -2361,6 +2367,8 @@
                 const rowClass = filterBuyer !== 'all'
                   ? (isBuyerMatch ? 'bg-blue-50/70 rounded-lg px-2 border border-blue-200' : 'opacity-45 px-1')
                   : '';
+                const lineYen = (Number(item.price) || 0) * (Number(item.qty) || 1);
+                const lineTwd = Math.round(lineYen * effectiveRate);
                 return `
                 <div class="flex items-start justify-between text-xs py-1.5 border-b border-dashed border-slate-200 last:border-none gap-2 ${rowClass}">
                   <div class="flex flex-col">
@@ -2374,7 +2382,10 @@
                       ${item.note ? `<span class="text-[10px] bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded border border-amber-200">📝 ${escapeHtml(item.note)}</span>` : ''}
                     </div>` : ''}
                   </div>
-                  <span class="font-mono font-semibold text-slate-700 whitespace-nowrap mt-0.5">¥${(item.price * item.qty).toLocaleString()}</span>
+                  <div class="text-right shrink-0 mt-0.5">
+                    <div class="font-mono font-semibold text-slate-700 whitespace-nowrap">¥${lineYen.toLocaleString()}</div>
+                    <div class="text-[10px] font-mono ${hasCtbc ? 'text-teal-600' : 'text-slate-400'} whitespace-nowrap">約 NT$ ${lineTwd.toLocaleString()}</div>
+                  </div>
                 </div>
               `;}).join('')}
             </div>
@@ -3191,6 +3202,23 @@
       URL.revokeObjectURL(url);
     }
 
+    // 計算單張收據的實際日圓對台幣換算匯率（有中信請款含手續費時優先採用）
+    function getReceiptEffectiveRate(receipt, fallbackRate) {
+      const baseRate = fallbackRate || getExchangeRate();
+      const totalYen = Number(receipt?.totalYen) || 0;
+      const ctbcAmt = Number(receipt?.ctbcAmountTwd) || 0;
+      const hasCtbc = ctbcAmt > 0 && totalYen > 0;
+      if (!hasCtbc) {
+        return { hasCtbc: false, effectiveRate: baseRate, rateLabel: `參考匯率 (${baseRate})` };
+      }
+      const ctbcFee = Number(receipt?.ctbcFeeTwd) || 0;
+      const effectiveRate = (ctbcAmt + ctbcFee) / totalYen;
+      const rateLabel = ctbcFee > 0
+        ? `中信帳單含手續費 (${effectiveRate.toFixed(4)})`
+        : `中信帳單 (${effectiveRate.toFixed(4)})`;
+      return { hasCtbc: true, effectiveRate, rateLabel };
+    }
+
     // 整理購買人 / 家人分帳明細資料（依時間由遠到近，方便對帳）
     function collectBuyerExportData(buyerFilter, dateFilter) {
       const fallbackRate = getExchangeRate();
@@ -3206,12 +3234,7 @@
       const byBuyer = {};
 
       sortedReceipts.forEach(r => {
-        const hasCtbc = Number(r.ctbcAmountTwd) > 0 && Number(r.totalYen) > 0;
-        const ctbcTotalTwd = hasCtbc ? (Number(r.ctbcAmountTwd) + Number(r.ctbcFeeTwd || 0)) : 0;
-        const effectiveRate = hasCtbc ? (ctbcTotalTwd / Number(r.totalYen)) : fallbackRate;
-        const rateLabel = hasCtbc
-          ? (Number(r.ctbcFeeTwd) > 0 ? `中信帳單含手續費 (${effectiveRate.toFixed(4)})` : `中信帳單 (${effectiveRate.toFixed(4)})`)
-          : `參考匯率 (${fallbackRate})`;
+        const { effectiveRate, rateLabel } = getReceiptEffectiveRate(r, fallbackRate);
 
         (r.items || []).forEach(item => {
           const itemBuyer = (item.buyer || '').trim();
