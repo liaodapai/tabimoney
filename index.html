@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v37</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v38</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -735,6 +735,43 @@
             <i data-lucide="copy" class="w-4 h-4 shrink-0"></i>
           </button>
         </div>
+
+        <button type="button" onclick="generateBuyerReceiptImage('modal')" class="w-full p-3 bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white rounded-xl text-left shadow-sm transition flex items-center justify-between">
+          <div>
+            <div class="text-xs font-bold">🖼️ 一鍵產生截圖圖片 (.png)</div>
+            <div class="text-[10px] text-indigo-100 mt-0.5">自動產生完整分帳圖並下載，也可直接複製貼給家人</div>
+          </div>
+          <i data-lucide="image" class="w-4 h-4 shrink-0"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 購買人分帳截圖預覽 Modal -->
+  <div id="buyerImageModal" class="fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full p-4 sm:p-5 space-y-3 max-h-[92vh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-2.5 shrink-0">
+        <div>
+          <h3 id="buyerImageModalTitle" class="text-sm font-bold text-slate-900">🖼️ 購買人分帳明細截圖</h3>
+          <p class="text-[11px] text-emerald-600 font-medium mt-0.5">✅ 已自動產生圖片並開始下載（手機可長按圖片儲存或轉傳 LINE）</p>
+        </div>
+        <button type="button" onclick="closeBuyerImageModal()" class="text-slate-400 hover:text-slate-600 p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="overflow-y-auto bg-slate-100 rounded-xl p-2 sm:p-3 flex justify-center items-start flex-1 border border-slate-200">
+        <img id="buyerGeneratedImg" src="" alt="購買人分帳明細圖片" class="max-w-full h-auto rounded-xl shadow-sm">
+      </div>
+
+      <div class="flex flex-wrap items-center justify-end gap-2 pt-1 shrink-0">
+        <button type="button" onclick="copyGeneratedBuyerImage()" class="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition">
+          <i data-lucide="copy" class="w-3.5 h-3.5"></i> 複製圖片
+        </button>
+        <button type="button" onclick="downloadGeneratedBuyerImage()" class="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 shadow-sm transition">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i> 下載圖片 (.png)
+        </button>
+        <button type="button" onclick="closeBuyerImageModal()" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium transition">關閉</button>
       </div>
     </div>
   </div>
@@ -2262,20 +2299,14 @@
       }
     }
 
-    // 渲染收據列表卡片
-    function renderReceiptTable() {
-      updateDateFilterOptions();
-      updateBuyerFilterOptions();
-      const container = document.getElementById('receiptsList');
-      const emptyState = document.getElementById('emptyState');
-      const buyerBanner = document.getElementById('buyerSummaryBanner');
+    // 依目前篩選列條件取得排序後的收據列表（列表渲染與截圖産出共用）
+    function getFilteredSortedReceipts() {
       const search = document.getElementById('searchInput').value.trim().toLowerCase();
       const filterCat = document.getElementById('filterCategory').value;
       const filterDate = document.getElementById('filterDate')?.value || 'all';
       const filterStatus = document.getElementById('filterStatus')?.value || 'all';
       const filterBuyer = document.getElementById('filterBuyer')?.value || 'all';
       const sortOrder = document.getElementById('sortOrder')?.value || 'time_desc';
-      const rate = getExchangeRate();
 
       const filtered = receipts.filter(r => {
         const matchDate = filterDate === 'all' || (r.time && r.time.startsWith(filterDate));
@@ -2289,8 +2320,8 @@
         const matchBuyer = filterBuyer === 'all' ||
           (filterBuyer === '__any__' && (r.items || []).some(i => i.buyer && i.buyer.trim())) ||
           (r.items || []).some(i => (i.buyer || '').trim() === filterBuyer);
-        const matchSearch = !search || 
-          r.store.toLowerCase().includes(search) || 
+        const matchSearch = !search ||
+          r.store.toLowerCase().includes(search) ||
           (r.notes && r.notes.toLowerCase().includes(search)) ||
           (r.items && r.items.some(i =>
             i.name.toLowerCase().includes(search) ||
@@ -2308,6 +2339,19 @@
         return (b.time || '').localeCompare(a.time || '');
       });
 
+      return { filtered, filterDate, filterBuyer };
+    }
+
+    // 渲染收據列表卡片
+    function renderReceiptTable() {
+      updateDateFilterOptions();
+      updateBuyerFilterOptions();
+      const container = document.getElementById('receiptsList');
+      const emptyState = document.getElementById('emptyState');
+      const buyerBanner = document.getElementById('buyerSummaryBanner');
+      const rate = getExchangeRate();
+      const { filtered, filterDate, filterBuyer } = getFilteredSortedReceipts();
+
       const filteredYen = filtered.reduce((acc, r) => acc + (r.isRefundIncome ? -(r.totalYen || 0) : (r.totalYen || 0)), 0);
       document.getElementById('tableBadgeCount').textContent = `${filtered.length} 筆 · ¥${filteredYen.toLocaleString()}`;
 
@@ -2321,9 +2365,10 @@
             <span class="font-semibold">👤 ${label}：共 ${buyerData.receiptCount} 筆消費 / ${buyerData.totalQty} 件商品 · 合計 <strong class="text-rose-600 font-mono">¥${buyerData.totalYen.toLocaleString()}</strong>（約 NT$ ${buyerData.totalTwd.toLocaleString()}）</span>
             <div class="flex flex-wrap items-center gap-1.5">
               <div class="inline-flex bg-white p-0.5 rounded-lg border border-blue-200 text-[11px]">
-                <button type="button" onclick="setBuyerViewMode('clean')" class="px-2 py-0.5 rounded-md font-semibold transition ${isClean ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-blue-700'}">📸 精簡截圖清單</button>
+                <button type="button" onclick="setBuyerViewMode('clean')" class="px-2 py-0.5 rounded-md font-semibold transition ${isClean ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-blue-700'}">📸 精簡清單</button>
                 <button type="button" onclick="setBuyerViewMode('full')" class="px-2 py-0.5 rounded-md font-semibold transition ${!isClean ? 'bg-slate-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-800'}">🧾 完整收據</button>
               </div>
+              <button type="button" onclick="generateBuyerReceiptImage('filter')" class="text-[11px] bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded-md font-semibold shadow-xs">🖼️ 一鍵截圖存檔</button>
               <button type="button" onclick="openExportModal()" class="text-[11px] bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1 rounded-md font-medium shadow-xs">📥 匯出明細</button>
               <button type="button" onclick="document.getElementById('filterBuyer').value='all'; renderReceiptTable();" class="text-[11px] bg-white hover:bg-blue-100 text-blue-700 px-2 py-1 rounded-md border border-blue-200 font-medium">清除篩選</button>
             </div>
@@ -3221,12 +3266,8 @@
       return { hasCtbc: true, effectiveRate, rateLabel };
     }
 
-    // 渲染適合截圖給家人看的精簡購買人清單卡片
-    function renderBuyerScreenshotListHtml(buyerData, buyerFilter, dateFilter) {
-      const buyerTitle = getBuyerExportLabel(buyerFilter);
-      const dateLabel = dateFilter === 'all' ? '全部日期' : dateFilter;
-      const showBuyerTag = buyerFilter === '__any__' || buyerFilter === 'all';
-
+    // 依收據分組購買人品項（網頁清單與產生圖片共用）
+    function groupBuyerRowsByReceipt(buyerData) {
       const groups = [];
       const groupMap = {};
       buyerData.rows.forEach(row => {
@@ -3250,6 +3291,15 @@
         g.yen += row.lineYen;
         g.twd += row.lineTwd;
       });
+      return groups;
+    }
+
+    // 渲染適合截圖給家人看的精簡購買人清單卡片
+    function renderBuyerScreenshotListHtml(buyerData, buyerFilter, dateFilter) {
+      const buyerTitle = getBuyerExportLabel(buyerFilter);
+      const dateLabel = dateFilter === 'all' ? '全部日期' : dateFilter;
+      const showBuyerTag = buyerFilter === '__any__' || buyerFilter === 'all';
+      const groups = groupBuyerRowsByReceipt(buyerData);
 
       const groupsHtml = groups.map(g => `
         <div>
@@ -3478,6 +3528,321 @@
       } catch (err) {
         window.prompt('請按 Ctrl+C 複製以下明細給家人：', text);
       }
+    }
+
+    let lastGeneratedBuyerPng = null;
+
+    function wrapCanvasText(ctx, text, maxWidth) {
+      if (!text) return [];
+      const lines = [];
+      let current = '';
+      for (const ch of String(text)) {
+        const test = current + ch;
+        if (ctx.measureText(test).width > maxWidth && current.length > 0) {
+          lines.push(current);
+          current = ch;
+        } else {
+          current = test;
+        }
+      }
+      if (current) lines.push(current);
+      return lines;
+    }
+
+    function traceRoundedRect(ctx, x, y, w, h, r) {
+      const radius = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + radius, y);
+      ctx.lineTo(x + w - radius, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+      ctx.lineTo(x + w, y + h - radius);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+      ctx.lineTo(x + radius, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+      ctx.lineTo(x, y + radius);
+      ctx.quadraticCurveTo(x, y, x + radius, y);
+      ctx.closePath();
+    }
+
+    // 一鍵將購買人分帳清單繪製成高解析度 PNG 圖片並觸發下載 + 預覽
+    async function generateBuyerReceiptImage(source = 'filter') {
+      let buyerFilter = '__any__';
+      let dateFilter = 'all';
+      let buyerData = null;
+
+      if (source === 'modal') {
+        buyerFilter = document.getElementById('exportBuyerSelect')?.value || '__any__';
+        dateFilter = document.getElementById('exportDateFilter')?.value || 'all';
+        buyerData = collectBuyerExportData(buyerFilter, dateFilter);
+        closeExportModal();
+      } else {
+        const current = getFilteredSortedReceipts();
+        buyerFilter = current.filterBuyer === 'all' ? '__any__' : current.filterBuyer;
+        dateFilter = current.filterDate;
+        buyerData = collectBuyerExportData(buyerFilter, dateFilter, {
+          sourceReceipts: current.filtered,
+          preserveOrder: true
+        });
+      }
+
+      if (!buyerData || buyerData.rows.length === 0) {
+        alert('目前篩選條件下沒有購買人明細可以產生圖片喔！');
+        return;
+      }
+
+      if (document.fonts && document.fonts.ready) {
+        try { await document.fonts.ready; } catch (_) {}
+      }
+
+      const groups = groupBuyerRowsByReceipt(buyerData);
+      const buyerTitle = getBuyerExportLabel(buyerFilter);
+      const dateLabel = dateFilter === 'all' ? '全部日期' : dateFilter;
+      const showBuyerTag = buyerFilter === '__any__' || buyerFilter === 'all';
+      const fontSans = "'Noto Sans TC', 'Microsoft JhengHei', 'PingFang TC', sans-serif";
+      const fontMono = "'Consolas', 'Courier New', monospace";
+
+      const OUTER_PAD = 20;
+      const CARD_W = 720;
+      const CANVAS_W = CARD_W + OUTER_PAD * 2;
+      const SCALE = 2;
+      const LEFT_PAD = 24;
+      const RIGHT_PAD = 24;
+      const TEXT_MAX_W = CARD_W - LEFT_PAD - RIGHT_PAD - 150;
+      const HEADER_H = 92;
+      const FOOTER_H = 78;
+
+      const measureCanvas = document.createElement('canvas');
+      const mctx = measureCanvas.getContext('2d');
+
+      const layoutGroups = groups.map(g => {
+        mctx.font = `700 13px ${fontSans}`;
+        const storeLabel = `${g.time}  ${g.store}${g.taxFree ? '  [免稅單]' : ''}${g.hasCtbc ? '  [含手續費匯率]' : ''}`;
+        const storeLines = wrapCanvasText(mctx, storeLabel, CARD_W - LEFT_PAD - RIGHT_PAD - 210);
+        const groupHeaderH = Math.max(44, 16 + storeLines.length * 18);
+
+        const itemLayouts = g.items.map((row, idx) => {
+          const titleText = `${idx + 1}. ${row.name} × ${row.qty}${row.qty > 1 ? ` (@¥${row.price.toLocaleString()})` : ''}${showBuyerTag ? ` [${row.buyer}]` : ''}`;
+          mctx.font = `600 14px ${fontSans}`;
+          const titleLines = wrapCanvasText(mctx, titleText, TEXT_MAX_W);
+
+          mctx.font = `400 12px ${fontMono}`;
+          const jpLines = row.jpName ? wrapCanvasText(mctx, row.jpName, TEXT_MAX_W - 16) : [];
+
+          mctx.font = `500 12px ${fontSans}`;
+          const noteLines = row.note ? wrapCanvasText(mctx, `備註：${row.note}`, TEXT_MAX_W - 16) : [];
+
+          const textH = titleLines.length * 20 + (jpLines.length ? 4 + jpLines.length * 16 : 0) + (noteLines.length ? 4 + noteLines.length * 16 : 0);
+          const rowH = Math.max(54, 12 + textH + 12);
+          return { row, titleLines, jpLines, noteLines, rowH };
+        });
+
+        const itemsTotalH = itemLayouts.reduce((sum, it) => sum + it.rowH, 0);
+        return { g, storeLines, groupHeaderH, itemLayouts, totalH: groupHeaderH + itemsTotalH };
+      });
+
+      const CARD_H = HEADER_H + layoutGroups.reduce((s, lg) => s + lg.totalH, 0) + FOOTER_H;
+      const CANVAS_H = CARD_H + OUTER_PAD * 2;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = CANVAS_W * SCALE;
+      canvas.height = CANVAS_H * SCALE;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(SCALE, SCALE);
+
+      ctx.fillStyle = '#F1F5F9';
+      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+      ctx.save();
+      traceRoundedRect(ctx, OUTER_PAD, OUTER_PAD, CARD_W, CARD_H, 16);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+      ctx.clip();
+
+      // 頂部標題區漸層
+      const grad = ctx.createLinearGradient(OUTER_PAD, OUTER_PAD, OUTER_PAD + CARD_W, OUTER_PAD + HEADER_H);
+      grad.addColorStop(0, '#2563EB');
+      grad.addColorStop(1, '#4F46E5');
+      ctx.fillStyle = grad;
+      ctx.fillRect(OUTER_PAD, OUTER_PAD, CARD_W, HEADER_H);
+
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `700 20px ${fontSans}`;
+      ctx.fillText(`${buyerTitle} · 代購明細清單`, OUTER_PAD + LEFT_PAD, OUTER_PAD + 20);
+
+      ctx.fillStyle = '#DBEAFE';
+      ctx.font = `500 13px ${fontSans}`;
+      ctx.fillText(`${dateLabel} · 共 ${buyerData.receiptCount} 筆消費 / ${buyerData.totalQty} 件商品`, OUTER_PAD + LEFT_PAD, OUTER_PAD + 50);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = `700 22px ${fontMono}`;
+      ctx.fillText(`¥${buyerData.totalYen.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, OUTER_PAD + 19);
+
+      ctx.fillStyle = '#DBEAFE';
+      ctx.font = `600 13px ${fontMono}`;
+      ctx.fillText(`實付約 NT$ ${buyerData.totalTwd.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, OUTER_PAD + 49);
+      ctx.textAlign = 'left';
+
+      let curY = OUTER_PAD + HEADER_H;
+      layoutGroups.forEach(lg => {
+        const { g, storeLines, groupHeaderH, itemLayouts } = lg;
+        ctx.fillStyle = '#F8FAFC';
+        ctx.fillRect(OUTER_PAD, curY, CARD_W, groupHeaderH);
+        ctx.strokeStyle = '#E2E8F0';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(OUTER_PAD, curY);
+        ctx.lineTo(OUTER_PAD + CARD_W, curY);
+        ctx.moveTo(OUTER_PAD, curY + groupHeaderH);
+        ctx.lineTo(OUTER_PAD + CARD_W, curY + groupHeaderH);
+        ctx.stroke();
+
+        ctx.fillStyle = '#1E293B';
+        ctx.font = `700 13px ${fontSans}`;
+        storeLines.forEach((line, i) => {
+          ctx.fillText(line, OUTER_PAD + LEFT_PAD, curY + 12 + i * 18);
+        });
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#475569';
+        ctx.font = `600 12px ${fontMono}`;
+        ctx.fillText(`小計 ${g.qty}件 · ¥${g.yen.toLocaleString()} (NT$ ${g.twd.toLocaleString()})`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 14);
+        ctx.textAlign = 'left';
+
+        curY += groupHeaderH;
+
+        itemLayouts.forEach((it, idx) => {
+          const { row, titleLines, jpLines, noteLines, rowH } = it;
+          let lineY = curY + 12;
+
+          ctx.fillStyle = '#0F172A';
+          ctx.font = `600 14px ${fontSans}`;
+          titleLines.forEach(line => {
+            ctx.fillText(line, OUTER_PAD + LEFT_PAD, lineY);
+            lineY += 20;
+          });
+
+          if (jpLines.length > 0) {
+            lineY += 2;
+            ctx.fillStyle = '#64748B';
+            ctx.font = `400 12px ${fontMono}`;
+            jpLines.forEach(line => {
+              ctx.fillText(line, OUTER_PAD + LEFT_PAD + 16, lineY);
+              lineY += 16;
+            });
+          }
+
+          if (noteLines.length > 0) {
+            lineY += 2;
+            ctx.fillStyle = '#B45309';
+            ctx.font = `500 12px ${fontSans}`;
+            noteLines.forEach(line => {
+              ctx.fillText(line, OUTER_PAD + LEFT_PAD + 16, lineY);
+              lineY += 16;
+            });
+          }
+
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#1E293B';
+          ctx.font = `700 15px ${fontMono}`;
+          ctx.fillText(`¥${row.lineYen.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 12);
+
+          ctx.fillStyle = row.hasCtbc ? '#0D9488' : '#64748B';
+          ctx.font = `600 12px ${fontMono}`;
+          ctx.fillText(`約 NT$ ${row.lineTwd.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 32);
+          ctx.textAlign = 'left';
+
+          curY += rowH;
+          if (idx < itemLayouts.length - 1) {
+            ctx.save();
+            ctx.strokeStyle = '#E2E8F0';
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.moveTo(OUTER_PAD + LEFT_PAD, curY);
+            ctx.lineTo(OUTER_PAD + CARD_W - RIGHT_PAD, curY);
+            ctx.stroke();
+            ctx.restore();
+          }
+        });
+      });
+
+      // 底部合計區
+      ctx.fillStyle = '#EFF6FF';
+      ctx.fillRect(OUTER_PAD, curY, CARD_W, FOOTER_H);
+      ctx.strokeStyle = '#BFDBFE';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(OUTER_PAD, curY);
+      ctx.lineTo(OUTER_PAD + CARD_W, curY);
+      ctx.stroke();
+
+      ctx.fillStyle = '#0F172A';
+      ctx.font = `700 14px ${fontSans}`;
+      ctx.fillText(`應付總計（${buyerData.receiptCount} 筆消費 · ${buyerData.totalQty} 件商品）`, OUTER_PAD + LEFT_PAD, curY + 16);
+
+      ctx.fillStyle = '#64748B';
+      ctx.font = `400 11px ${fontSans}`;
+      ctx.fillText('※ 藍綠字台幣已含信用卡海外手續費；免稅單單價為收據未稅原價', OUTER_PAD + LEFT_PAD, curY + 42);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#E11D48';
+      ctx.font = `700 20px ${fontMono}`;
+      ctx.fillText(`¥ ${buyerData.totalYen.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 14);
+
+      ctx.fillStyle = '#1E40AF';
+      ctx.font = `700 15px ${fontMono}`;
+      ctx.fillText(`約 NT$ ${buyerData.totalTwd.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 42);
+      ctx.textAlign = 'left';
+
+      ctx.restore();
+
+      // 卡片外框線
+      traceRoundedRect(ctx, OUTER_PAD, OUTER_PAD, CARD_W, CARD_H, 16);
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      const dataUrl = canvas.toDataURL('image/png');
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      const safeBuyer = buyerTitle.replace(/[\\/:*?"<>|]/g, '_');
+      const dateSuffix = dateFilter !== 'all' ? dateFilter : new Date().toISOString().slice(0, 10);
+      const filename = `家人分帳明細_${safeBuyer}_${dateSuffix}.png`;
+
+      lastGeneratedBuyerPng = { dataUrl, blob, filename };
+
+      document.getElementById('buyerImageModalTitle').textContent = `🖼️ ${buyerTitle} · 分帳明細截圖（¥${buyerData.totalYen.toLocaleString()} / 約 NT$ ${buyerData.totalTwd.toLocaleString()}）`;
+      document.getElementById('buyerGeneratedImg').src = dataUrl;
+      document.getElementById('buyerImageModal').classList.remove('hidden');
+      lucide.createIcons();
+
+      downloadGeneratedBuyerImage();
+    }
+
+    function downloadGeneratedBuyerImage() {
+      if (!lastGeneratedBuyerPng) return;
+      const link = document.createElement('a');
+      link.href = lastGeneratedBuyerPng.dataUrl;
+      link.download = lastGeneratedBuyerPng.filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    async function copyGeneratedBuyerImage() {
+      if (!lastGeneratedBuyerPng?.blob) return;
+      try {
+        if (navigator.clipboard && window.ClipboardItem) {
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': lastGeneratedBuyerPng.blob })]);
+          alert('✅ 已複製圖片到剪貼簿，可直接按 Ctrl+V 貼到 LINE！');
+          return;
+        }
+      } catch (_) {}
+      alert('目前瀏覽器不支援一鍵複製圖片，請直接按「下載圖片 (.png)」或對預覽圖片按右鍵／長按「複製圖片」！');
+    }
+
+    function closeBuyerImageModal() {
+      document.getElementById('buyerImageModal').classList.add('hidden');
     }
 
     function escapeHtml(text) {
