@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v36</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v37</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -765,6 +765,12 @@
     let receipts = [];
     let currentChartType = 'category';
     let chartInstance = null;
+    let buyerViewMode = 'clean'; // 'clean' = 精簡截圖清單, 'full' = 完整收據對照
+
+    function setBuyerViewMode(mode) {
+      buyerViewMode = mode === 'full' ? 'full' : 'clean';
+      renderReceiptTable();
+    }
 
     // 分類圖示與樣式對應
     const categoryConfig = {
@@ -2305,30 +2311,21 @@
       const filteredYen = filtered.reduce((acc, r) => acc + (r.isRefundIncome ? -(r.totalYen || 0) : (r.totalYen || 0)), 0);
       document.getElementById('tableBadgeCount').textContent = `${filtered.length} 筆 · ¥${filteredYen.toLocaleString()}`;
 
+      let buyerData = null;
       if (buyerBanner) {
         if (filterBuyer !== 'all') {
-          let buyerItemCount = 0;
-          let buyerItemYen = 0;
-          let buyerItemTwd = 0;
-          filtered.forEach(r => {
-            const { effectiveRate } = getReceiptEffectiveRate(r, rate);
-            (r.items || []).forEach(i => {
-              const b = (i.buyer || '').trim();
-              if ((filterBuyer === '__any__' && b) || b === filterBuyer) {
-                const qty = Number(i.qty) || 1;
-                const lineYen = (Number(i.price) || 0) * qty;
-                buyerItemCount += qty;
-                buyerItemYen += lineYen;
-                buyerItemTwd += Math.round(lineYen * effectiveRate);
-              }
-            });
-          });
+          buyerData = collectBuyerExportData(filterBuyer, filterDate, { sourceReceipts: filtered, preserveOrder: true });
           const label = filterBuyer === '__any__' ? '所有已標購買人品項' : `購買人「${escapeHtml(filterBuyer)}」`;
+          const isClean = buyerViewMode === 'clean';
           buyerBanner.innerHTML = `
-            <span class="font-semibold">👤 ${label}：共 ${filtered.length} 筆收據 / ${buyerItemCount} 件商品 · 品項明細合計 <strong class="text-rose-600 font-mono">¥${buyerItemYen.toLocaleString()}</strong>（約 NT$ ${buyerItemTwd.toLocaleString()}）</span>
-            <div class="flex items-center gap-1.5">
-              <button type="button" onclick="openExportModal()" class="text-[11px] bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-0.5 rounded font-medium shadow-xs">📥 匯出分帳明細</button>
-              <button type="button" onclick="document.getElementById('filterBuyer').value='all'; renderReceiptTable();" class="text-[11px] bg-white hover:bg-blue-100 text-blue-700 px-2 py-0.5 rounded border border-blue-200 font-medium">清除購買人篩選</button>
+            <span class="font-semibold">👤 ${label}：共 ${buyerData.receiptCount} 筆消費 / ${buyerData.totalQty} 件商品 · 合計 <strong class="text-rose-600 font-mono">¥${buyerData.totalYen.toLocaleString()}</strong>（約 NT$ ${buyerData.totalTwd.toLocaleString()}）</span>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <div class="inline-flex bg-white p-0.5 rounded-lg border border-blue-200 text-[11px]">
+                <button type="button" onclick="setBuyerViewMode('clean')" class="px-2 py-0.5 rounded-md font-semibold transition ${isClean ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-blue-700'}">📸 精簡截圖清單</button>
+                <button type="button" onclick="setBuyerViewMode('full')" class="px-2 py-0.5 rounded-md font-semibold transition ${!isClean ? 'bg-slate-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-800'}">🧾 完整收據</button>
+              </div>
+              <button type="button" onclick="openExportModal()" class="text-[11px] bg-blue-600 hover:bg-blue-700 text-white px-2.5 py-1 rounded-md font-medium shadow-xs">📥 匯出明細</button>
+              <button type="button" onclick="document.getElementById('filterBuyer').value='all'; renderReceiptTable();" class="text-[11px] bg-white hover:bg-blue-100 text-blue-700 px-2 py-1 rounded-md border border-blue-200 font-medium">清除篩選</button>
             </div>
           `;
           buyerBanner.classList.remove('hidden');
@@ -2337,13 +2334,18 @@
         }
       }
 
-      if (filtered.length === 0) {
+      if (filtered.length === 0 || (buyerData && buyerData.rows.length === 0)) {
         container.innerHTML = '';
         emptyState.classList.remove('hidden');
         return;
       }
 
       emptyState.classList.add('hidden');
+      if (filterBuyer !== 'all' && buyerViewMode === 'clean' && buyerData) {
+        container.innerHTML = renderBuyerScreenshotListHtml(buyerData, filterBuyer, filterDate);
+        lucide.createIcons();
+        return;
+      }
       container.innerHTML = filtered.map(r => {
         const twd = Math.round(r.totalYen * rate);
         const catCfg = categoryConfig[r.category] || categoryConfig['其他雜支'];
@@ -3219,12 +3221,119 @@
       return { hasCtbc: true, effectiveRate, rateLabel };
     }
 
-    // 整理購買人 / 家人分帳明細資料（依時間由遠到近，方便對帳）
-    function collectBuyerExportData(buyerFilter, dateFilter) {
+    // 渲染適合截圖給家人看的精簡購買人清單卡片
+    function renderBuyerScreenshotListHtml(buyerData, buyerFilter, dateFilter) {
+      const buyerTitle = getBuyerExportLabel(buyerFilter);
+      const dateLabel = dateFilter === 'all' ? '全部日期' : dateFilter;
+      const showBuyerTag = buyerFilter === '__any__' || buyerFilter === 'all';
+
+      const groups = [];
+      const groupMap = {};
+      buyerData.rows.forEach(row => {
+        if (!groupMap[row.receiptId]) {
+          groupMap[row.receiptId] = {
+            receiptId: row.receiptId,
+            time: row.time,
+            store: row.store,
+            taxFree: row.taxFree,
+            hasCtbc: row.hasCtbc,
+            items: [],
+            qty: 0,
+            yen: 0,
+            twd: 0
+          };
+          groups.push(groupMap[row.receiptId]);
+        }
+        const g = groupMap[row.receiptId];
+        g.items.push(row);
+        g.qty += row.qty;
+        g.yen += row.lineYen;
+        g.twd += row.lineTwd;
+      });
+
+      const groupsHtml = groups.map(g => `
+        <div>
+          <div class="px-4 py-2.5 bg-slate-50 border-y border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] font-mono text-slate-400">${escapeHtml(g.time)}</span>
+              <span class="font-bold text-slate-800">${escapeHtml(g.store)}</span>
+              ${g.taxFree ? '<span class="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded-full font-medium">🏷️ 免稅單</span>' : ''}
+              ${g.hasCtbc ? '<span class="text-[10px] bg-teal-50 text-teal-700 border border-teal-200 px-1.5 py-0.5 rounded-full font-medium">🏦 含手續費實付匯率</span>' : ''}
+            </div>
+            <div class="text-[11px] font-mono font-semibold text-slate-600">
+              小計 ${g.qty} 件 · ¥${g.yen.toLocaleString()} <span class="${g.hasCtbc ? 'text-teal-600' : 'text-slate-400'}">（NT$ ${g.twd.toLocaleString()}）</span>
+            </div>
+          </div>
+          <div class="divide-y divide-dashed divide-slate-100 px-4">
+            ${g.items.map((row, idx) => `
+              <div class="py-2.5 flex items-start justify-between gap-3 text-xs">
+                <div class="min-w-0">
+                  <div class="font-medium text-slate-800 flex flex-wrap items-center gap-1.5">
+                    <span class="text-slate-400 font-mono text-[11px]">${idx + 1}.</span>
+                    <span>${escapeHtml(row.name)}</span>
+                    <span class="text-slate-500 font-semibold text-[11px]">× ${row.qty}</span>
+                    ${row.qty > 1 ? `<span class="text-[10px] font-mono text-slate-400">(@¥${row.price.toLocaleString()})</span>` : ''}
+                    ${showBuyerTag ? `<span class="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded font-medium">👤 ${escapeHtml(row.buyer)}</span>` : ''}
+                  </div>
+                  ${row.jpName ? `<div class="text-[11px] text-slate-400 font-mono mt-0.5 pl-4 truncate">${escapeHtml(row.jpName)}</div>` : ''}
+                  ${row.note ? `<div class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 inline-block px-1.5 py-0.5 rounded mt-1 ml-4">📝 ${escapeHtml(row.note)}</div>` : ''}
+                </div>
+                <div class="text-right shrink-0">
+                  <div class="font-mono font-bold text-slate-800 text-sm">¥${row.lineYen.toLocaleString()}</div>
+                  <div class="font-mono text-[11px] font-medium ${row.hasCtbc ? 'text-teal-600' : 'text-slate-400'}">約 NT$ ${row.lineTwd.toLocaleString()}</div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `).join('');
+
+      return `
+        <div class="p-3 sm:p-5 bg-slate-50/70">
+          <div id="buyerScreenshotCard" class="max-w-2xl mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+            <div class="bg-gradient-to-r from-blue-600 to-indigo-600 text-white px-4 py-3.5 sm:px-5 sm:py-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div class="text-base font-bold flex items-center gap-1.5">
+                  <span>👤 ${escapeHtml(buyerTitle)} · 代購明細清單</span>
+                </div>
+                <div class="text-xs text-blue-100 mt-0.5">
+                  ${escapeHtml(dateLabel)} · 共 ${buyerData.receiptCount} 筆消費 / ${buyerData.totalQty} 件商品
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="text-lg font-bold font-mono">¥${buyerData.totalYen.toLocaleString()}</div>
+                <div class="text-xs text-blue-100 font-mono">實付約 NT$ ${buyerData.totalTwd.toLocaleString()}</div>
+              </div>
+            </div>
+
+            <div>
+              ${groupsHtml}
+            </div>
+
+            <div class="bg-blue-50/80 border-t border-blue-100 px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-slate-800">應付總計（${buyerData.receiptCount} 筆消費 · ${buyerData.totalQty} 件商品）</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">※ 藍綠字台幣已含信用卡海外手續費；免稅單單價為收據未稅原價</div>
+              </div>
+              <div class="text-right">
+                <div class="text-lg font-bold font-mono text-rose-600">¥ ${buyerData.totalYen.toLocaleString()}</div>
+                <div class="text-sm font-bold font-mono text-blue-800">約 NT$ ${buyerData.totalTwd.toLocaleString()}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    // 整理購買人 / 家人分帳明細資料（依時間由遠到近，或保留傳入順序）
+    function collectBuyerExportData(buyerFilter, dateFilter, options = {}) {
       const fallbackRate = getExchangeRate();
-      const sortedReceipts = [...receipts]
-        .filter(r => dateFilter === 'all' || (r.time && r.time.startsWith(dateFilter)))
-        .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+      const baseList = options.sourceReceipts
+        ? [...options.sourceReceipts]
+        : receipts.filter(r => dateFilter === 'all' || (r.time && r.time.startsWith(dateFilter)));
+      const sortedReceipts = options.preserveOrder
+        ? baseList
+        : baseList.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 
       const rows = [];
       const receiptIdSet = new Set();
@@ -3234,7 +3343,7 @@
       const byBuyer = {};
 
       sortedReceipts.forEach(r => {
-        const { effectiveRate, rateLabel } = getReceiptEffectiveRate(r, fallbackRate);
+        const { hasCtbc, effectiveRate, rateLabel } = getReceiptEffectiveRate(r, fallbackRate);
 
         (r.items || []).forEach(item => {
           const itemBuyer = (item.buyer || '').trim();
@@ -3257,6 +3366,8 @@
           byBuyer[buyerDisplay].twd += lineTwd;
 
           rows.push({
+            receiptId: r.id,
+            hasCtbc,
             buyer: buyerDisplay,
             time: (r.time || '').replace('T', ' '),
             store: r.store || '',
