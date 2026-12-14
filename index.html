@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v43</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v44</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -227,6 +227,7 @@
             <input type="hidden" id="editReceiptId" value="">
             <input type="hidden" id="receiptImageData" value="">
             <input type="hidden" id="isRefundIncome" value="false">
+            <input type="hidden" id="receiptCurrency" value="JPY">
 
             <!-- 支出 / 退稅返金(+) 切換 -->
             <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
@@ -235,6 +236,16 @@
               </button>
               <button type="button" id="btnTypeRefund" onclick="setRecordType(true)" class="py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-emerald-700 transition">
                 ➕ 退稅領回 / 返金 (+)
+              </button>
+            </div>
+
+            <!-- 幣別切換：日幣 / 台幣 -->
+            <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
+              <button type="button" id="btnCurrJpy" onclick="setReceiptCurrency('JPY')" class="py-1.5 px-3 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-xs transition">
+                🇯🇵 日幣記帳 (JPY ¥)
+              </button>
+              <button type="button" id="btnCurrTwd" onclick="setReceiptCurrency('TWD')" class="py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-teal-700 transition">
+                🇹🇼 台幣記帳 (TWD NT$)
               </button>
             </div>
 
@@ -272,10 +283,11 @@
                 <label class="block text-xs font-semibold text-slate-700 mb-1">支付方式</label>
                 <select id="paymentMethod" class="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none bg-white">
                   <option value="信用卡">💳 信用卡 / Apple Pay</option>
+                  <option value="LINE Pay">💚 LINE Pay / 台灣行動支付</option>
                   <option value="SUICA - W">🐧 SUICA - W（自己）</option>
                   <option value="SUICA - O">🐧 SUICA - O（老婆）</option>
                   <option value="Suica / PASMO">🐧 交通卡 (Suica / PASMO / ICOCA)</option>
-                  <option value="現金">💴 現金 (Cash)</option>
+                  <option value="現金">💵 現金 (日幣 / 台幣)</option>
                   <option value="PayPay">📱 PayPay / 掃碼支付</option>
                 </select>
               </div>
@@ -313,7 +325,7 @@
             <div id="totalAmountBox" class="bg-rose-50/70 p-3 rounded-xl border border-rose-100 flex items-center justify-between transition">
               <div>
                 <span id="totalAmountLabel" class="text-xs text-rose-800 font-semibold">總金額 (含稅 JPY)</span>
-                <div class="text-xs text-slate-500">自動換算約 <span id="formConvertedTwd" class="font-bold text-rose-600">NT$ 0</span></div>
+                <div id="formTwdSubtext" class="text-xs text-slate-500">自動換算約 <span id="formConvertedTwd" class="font-bold text-rose-600">NT$ 0</span></div>
               </div>
               <div class="flex items-center gap-1">
                 <span id="totalSignPrefix" class="text-sm font-bold text-rose-800">¥</span>
@@ -1758,47 +1770,93 @@
       return isNaN(val) || val <= 0 ? 0.212 : val;
     }
 
+    function setReceiptCurrency(currency) {
+      const curr = currency === 'TWD' ? 'TWD' : 'JPY';
+      const el = document.getElementById('receiptCurrency');
+      if (el) el.value = curr;
+      const btnJpy = document.getElementById('btnCurrJpy');
+      const btnTwd = document.getElementById('btnCurrTwd');
+      if (btnJpy && btnTwd) {
+        if (curr === 'TWD') {
+          btnTwd.className = 'py-1.5 px-3 rounded-lg text-xs font-bold bg-teal-600 text-white shadow-xs transition';
+          btnJpy.className = 'py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-rose-600 transition';
+        } else {
+          btnJpy.className = 'py-1.5 px-3 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-xs transition';
+          btnTwd.className = 'py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-teal-700 transition';
+        }
+      }
+      document.querySelectorAll('.item-price').forEach(inp => {
+        inp.placeholder = curr === 'TWD' ? '台幣NT$' : '日幣¥';
+      });
+      updateAmountBoxUI();
+    }
+
     function setRecordType(isRefund) {
       document.getElementById('isRefundIncome').value = isRefund ? 'true' : 'false';
       const btnExp = document.getElementById('btnTypeExpense');
       const btnRef = document.getElementById('btnTypeRefund');
+      if (isRefund) {
+        btnRef.className = 'py-1.5 px-3 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-xs transition';
+        btnExp.className = 'py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-rose-600 transition';
+        document.getElementById('isTaxFree').checked = true;
+      } else {
+        btnExp.className = 'py-1.5 px-3 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-xs transition';
+        btnRef.className = 'py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-emerald-700 transition';
+      }
+      updateAmountBoxUI();
+    }
+
+    function updateAmountBoxUI() {
+      const isRefund = document.getElementById('isRefundIncome')?.value === 'true';
+      const curr = document.getElementById('receiptCurrency')?.value || 'JPY';
       const box = document.getElementById('totalAmountBox');
       const label = document.getElementById('totalAmountLabel');
       const sign = document.getElementById('totalSignPrefix');
       const input = document.getElementById('totalAmountYen');
-      const twd = document.getElementById('formConvertedTwd');
+      const subtext = document.getElementById('formTwdSubtext');
 
-      if (isRefund) {
-        btnRef.className = 'py-1.5 px-3 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-xs transition';
-        btnExp.className = 'py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-rose-600 transition';
+      if (curr === 'TWD') {
+        box.className = isRefund
+          ? 'bg-emerald-50/80 p-3 rounded-xl border border-emerald-200 flex items-center justify-between transition'
+          : 'bg-teal-50/80 p-3 rounded-xl border border-teal-200 flex items-center justify-between transition';
+        label.textContent = isRefund ? '退回 / 返金金額 (+ TWD)' : '總金額 (純台幣 TWD)';
+        label.className = `text-xs font-semibold ${isRefund ? 'text-emerald-800' : 'text-teal-800'}`;
+        sign.textContent = isRefund ? '+NT$' : 'NT$';
+        sign.className = `text-sm font-bold ${isRefund ? 'text-emerald-700' : 'text-teal-700'}`;
+        input.className = `w-28 text-right font-bold text-lg bg-white border px-2 py-1 rounded focus:outline-none focus:ring-2 ${isRefund ? 'text-emerald-700 border-emerald-200 focus:ring-emerald-400' : 'text-teal-700 border-teal-200 focus:ring-teal-400'}`;
+      } else if (isRefund) {
         box.className = 'bg-emerald-50/80 p-3 rounded-xl border border-emerald-200 flex items-center justify-between transition';
         label.textContent = '退稅領回 / 返金金額 (+ JPY)';
         label.className = 'text-xs text-emerald-800 font-semibold';
         sign.textContent = '+¥';
         sign.className = 'text-sm font-bold text-emerald-700';
         input.className = 'w-28 text-right font-bold text-lg text-emerald-700 bg-white border border-emerald-200 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-emerald-400';
-        twd.className = 'font-bold text-emerald-600';
-        document.getElementById('isTaxFree').checked = true;
       } else {
-        btnExp.className = 'py-1.5 px-3 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-xs transition';
-        btnRef.className = 'py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-emerald-700 transition';
         box.className = 'bg-rose-50/70 p-3 rounded-xl border border-rose-100 flex items-center justify-between transition';
         label.textContent = '總金額 (含稅 JPY)';
         label.className = 'text-xs text-rose-800 font-semibold';
         sign.textContent = '¥';
         sign.className = 'text-sm font-bold text-rose-800';
         input.className = 'w-28 text-right font-bold text-lg text-rose-700 bg-white border border-rose-200 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-rose-400';
-        twd.className = 'font-bold text-rose-600';
+      }
+
+      if (subtext) {
+        if (curr === 'TWD') {
+          subtext.innerHTML = `純台幣消費 <span id="formConvertedTwd" class="font-bold text-teal-700">NT$ 0</span>（不計入日圓總額）`;
+        } else {
+          subtext.innerHTML = `自動換算約 <span id="formConvertedTwd" class="font-bold ${isRefund ? 'text-emerald-600' : 'text-rose-600'}">NT$ 0</span>`;
+        }
       }
       calculateFormTotal();
     }
 
     function calculateFormTotal() {
-      const yen = parseFloat(document.getElementById('totalAmountYen').value) || 0;
-      const rate = getExchangeRate();
-      const twd = Math.round(yen * rate);
+      const amt = parseFloat(document.getElementById('totalAmountYen').value) || 0;
+      const curr = document.getElementById('receiptCurrency')?.value || 'JPY';
       const isRefund = document.getElementById('isRefundIncome')?.value === 'true';
-      document.getElementById('formConvertedTwd').textContent = `${isRefund ? '+' : ''}NT$ ${twd.toLocaleString()}`;
+      const twd = curr === 'TWD' ? Math.round(amt) : Math.round(amt * getExchangeRate());
+      const el = document.getElementById('formConvertedTwd');
+      if (el) el.textContent = `${isRefund ? '+' : ''}NT$ ${twd.toLocaleString()}`;
     }
 
     // API Key 相關常數
@@ -2168,13 +2226,15 @@
     // 動態新增品項欄位 (支援中文品名 + 日文原文 + 購買人 + 空白備註)
     function addReceiptItemRow(name = '', qty = 1, price = '', jpName = '', itemNote = '', buyer = '') {
       const container = document.getElementById('itemsContainer');
+      const curr = document.getElementById('receiptCurrency')?.value || 'JPY';
+      const pricePlaceholder = curr === 'TWD' ? '台幣NT$' : '日幣¥';
       const div = document.createElement('div');
       div.className = 'item-row p-2 bg-slate-50 border border-slate-200 rounded-xl space-y-1.5';
       div.innerHTML = `
         <div class="flex items-center gap-1.5">
           <input type="text" placeholder="品項名稱 (中文，例：焦糖布蕾冰淇淋)" value="${escapeHtml(name)}" class="item-name flex-1 text-xs px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500 font-medium">
           <input type="number" min="1" placeholder="數量" value="${qty}" oninput="sumUpItemPrices()" onchange="sumUpItemPrices()" class="item-qty w-12 text-center text-xs px-1 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500">
-          <input type="number" min="0" step="any" placeholder="日幣¥" value="${price}" oninput="sumUpItemPrices()" class="item-price w-20 text-right text-xs px-2 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500 font-mono">
+          <input type="number" min="0" step="any" placeholder="${pricePlaceholder}" value="${price}" oninput="sumUpItemPrices()" class="item-price w-20 text-right text-xs px-2 py-1.5 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-rose-500 font-mono">
           <button type="button" onclick="splitReceiptItemRow(this)" title="數量 > 1 時，一鍵拆出 1 件成獨立列（方便分標購買人）" class="text-slate-400 hover:text-blue-600 p-1">
             <i data-lucide="scissors" class="w-3.5 h-3.5"></i>
           </button>
@@ -2281,7 +2341,6 @@
           time = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
         }
         const payment = document.getElementById('paymentMethod').value;
-        let totalYen = parseFloat(document.getElementById('totalAmountYen').value);
         const notes = document.getElementById('receiptNotes').value.trim();
         const ctbcVal = parseFloat(document.getElementById('ctbcAmountTwd').value);
         const ctbcAmountTwd = !isNaN(ctbcVal) && ctbcVal > 0 ? ctbcVal : null;
@@ -2312,11 +2371,14 @@
           }
         });
 
-        if (isNaN(totalYen) || totalYen <= 0) {
-          totalYen = items.reduce((acc, it) => acc + (it.price * it.qty), 0);
-        }
+        const currency = document.getElementById('receiptCurrency')?.value || 'JPY';
+        const rawInputTotal = parseFloat(document.getElementById('totalAmountYen').value);
+        const itemsSum = items.reduce((acc, it) => acc + (it.price * it.qty), 0);
+        const resolvedAmt = (!isNaN(rawInputTotal) && rawInputTotal > 0) ? rawInputTotal : itemsSum;
+        const totalYen = currency === 'TWD' ? 0 : resolvedAmt;
+        const totalTwd = currency === 'TWD' ? resolvedAmt : undefined;
 
-        const receiptObj = { id, store, category, time, payment, totalYen, notes, ctbcAmountTwd, ctbcFeeTwd, taxFree, isRefundIncome, syncedToApp, image, images, items, updatedAt: Date.now() };
+        const receiptObj = { id, store, category, time, payment, currency, totalYen, ...(totalTwd !== undefined ? { totalTwd } : {}), notes, ctbcAmountTwd, ctbcFeeTwd, taxFree, isRefundIncome, syncedToApp, image, images, items, updatedAt: Date.now() };
 
         // 檢查是否為編輯舊資料
         const existingIdx = receipts.findIndex(r => r.id === id);
@@ -2343,6 +2405,7 @@
     function resetReceiptForm() {
       document.getElementById('receiptForm').reset();
       document.getElementById('editReceiptId').value = '';
+      setReceiptCurrency('JPY');
       setRecordType(false);
       clearImagePreview();
       clearItemsContainer();
@@ -2359,12 +2422,14 @@
       const rec = receipts.find(r => r.id === id);
       if (!rec) return;
 
+      const isTwd = isTwdOnlyReceipt(rec);
       document.getElementById('editReceiptId').value = rec.id;
       document.getElementById('storeName').value = rec.store;
       document.getElementById('category').value = rec.category;
       document.getElementById('receiptTime').value = normalizeDateTimeLocal(rec.time);
       document.getElementById('paymentMethod').value = rec.payment;
-      document.getElementById('totalAmountYen').value = rec.totalYen;
+      setReceiptCurrency(isTwd ? 'TWD' : 'JPY');
+      document.getElementById('totalAmountYen').value = isTwd ? (Number(rec.totalTwd) || Number(rec.ctbcAmountTwd) || 0) : rec.totalYen;
       document.getElementById('receiptNotes').value = rec.notes || '';
       document.getElementById('ctbcAmountTwd').value = rec.ctbcAmountTwd || '';
       document.getElementById('ctbcFeeTwd').value = rec.ctbcFeeTwd ?? '';
@@ -2455,12 +2520,19 @@
       renderReceiptTable();
     }
 
-    // 若為「純台幣消費」(日幣欄=0 且有填台幣請款)，回傳帶正負號的台幣實付總額；否則回傳 0
+    function isTwdOnlyReceipt(r) {
+      if (!r) return false;
+      if (r.currency === 'TWD') return true;
+      return !(Number(r.totalYen) > 0) && Number(r.ctbcAmountTwd) > 0;
+    }
+
+    // 若為「純台幣消費」(幣別=TWD 或 日幣欄=0且有台幣請款)，回傳帶正負號的台幣實付總額；否則回傳 0
     function getTwdOnlyAmount(r) {
-      if (!r || Number(r.totalYen) > 0) return 0;
-      const amt = Number(r.ctbcAmountTwd) || 0;
-      if (amt <= 0) return 0;
-      const total = amt + (Number(r.ctbcFeeTwd) || 0);
+      if (!isTwdOnlyReceipt(r)) return 0;
+      const ctbcAmt = Number(r.ctbcAmountTwd) || 0;
+      const base = ctbcAmt > 0 ? ctbcAmt : (Number(r.totalTwd) || 0);
+      if (base <= 0) return 0;
+      const total = base + (Number(r.ctbcFeeTwd) || 0);
       return r.isRefundIncome ? -total : total;
     }
 
@@ -2645,16 +2717,23 @@
       let anyBuyerReceipts = 0;
       receipts.forEach(r => {
         const items = r.items || [];
+        const isTwd = isTwdOnlyReceipt(r);
         if (items.some(i => i.buyer && i.buyer.trim())) anyBuyerReceipts++;
         items.forEach(i => {
           const b = (i.buyer || '').trim();
           if (!b) return;
-          if (!buyerMap[b]) buyerMap[b] = { count: 0, yen: 0 };
-          buyerMap[b].count += (Number(i.qty) || 1);
-          buyerMap[b].yen += (Number(i.price) || 0) * (Number(i.qty) || 1);
+          if (!buyerMap[b]) buyerMap[b] = { count: 0, yen: 0, twd: 0 };
+          const qty = Number(i.qty) || 1;
+          const lineAmt = (Number(i.price) || 0) * qty;
+          buyerMap[b].count += qty;
+          if (isTwd) {
+            buyerMap[b].twd += Math.round(lineAmt);
+          } else {
+            buyerMap[b].yen += lineAmt;
+          }
         });
       });
-      const buyers = Object.keys(buyerMap).sort((a, b) => buyerMap[b].yen - buyerMap[a].yen);
+      const buyers = Object.keys(buyerMap).sort((a, b) => (buyerMap[b].yen + buyerMap[b].twd * 4.7) - (buyerMap[a].yen + buyerMap[a].twd * 4.7));
       return { buyerMap, buyers, anyBuyerReceipts };
     }
 
@@ -2672,6 +2751,12 @@
       dl.innerHTML = merged.map(b => `<option value="${escapeHtml(b)}">`).join('');
     }
 
+    function formatBuyerAmountLabel(info) {
+      if (info.yen > 0 && info.twd > 0) return `¥${info.yen.toLocaleString()} + NT$ ${info.twd.toLocaleString()}`;
+      if (info.twd > 0) return `NT$ ${info.twd.toLocaleString()}`;
+      return `¥${info.yen.toLocaleString()}`;
+    }
+
     // 更新購買人篩選下拉選單
     function updateBuyerFilterOptions() {
       const select = document.getElementById('filterBuyer');
@@ -2682,7 +2767,7 @@
       updateBuyerOptionsDatalist(buyers);
       select.innerHTML = `<option value="all">👤 所有購買人</option>` +
         (anyBuyerReceipts > 0 ? `<option value="__any__">🛍️ 有標購買人 / 代購 (${anyBuyerReceipts}筆)</option>` : '') +
-        buyers.map(b => `<option value="${escapeHtml(b)}">👤 ${escapeHtml(b)} (${buyerMap[b].count}件 · ¥${buyerMap[b].yen.toLocaleString()})</option>`).join('');
+        buyers.map(b => `<option value="${escapeHtml(b)}">👤 ${escapeHtml(b)} (${buyerMap[b].count}件 · ${formatBuyerAmountLabel(buyerMap[b])})</option>`).join('');
 
       if (currentVal === '__any__' && anyBuyerReceipts > 0) {
         select.value = '__any__';
@@ -2830,8 +2915,10 @@
                     </div>` : ''}
                   </div>
                   <div class="text-right shrink-0 mt-0.5">
-                    ${(isTwdOnly && lineYen === 0)
-                      ? `<div class="text-[11px] font-medium text-teal-600 whitespace-nowrap">台幣計價</div>`
+                    ${isTwdOnly
+                      ? (lineYen > 0
+                        ? `<div class="font-mono font-semibold text-teal-700 whitespace-nowrap">NT$ ${Math.round(lineYen).toLocaleString()}</div>`
+                        : `<div class="text-[11px] font-medium text-teal-600 whitespace-nowrap">台幣計價</div>`)
                       : `<div class="font-mono font-semibold text-slate-700 whitespace-nowrap">¥${lineYen.toLocaleString()}</div>
                     <div class="text-[10px] font-mono ${hasCtbc ? 'text-teal-600' : 'text-slate-400'} whitespace-nowrap">約 NT$ ${lineTwd.toLocaleString()}</div>`}
                   </div>
@@ -3420,7 +3507,7 @@
         const mainFilterBuyer = document.getElementById('filterBuyer')?.value || 'all';
         buyerSel.innerHTML =
           `<option value="__any__">🛍️ 所有已標購買人 / 代購明細 (${anyBuyerReceipts}筆收據)</option>` +
-          buyers.map(b => `<option value="${escapeHtml(b)}">👤 ${escapeHtml(b)} (${buyerMap[b].count}件 · ¥${buyerMap[b].yen.toLocaleString()})</option>`).join('') +
+          buyers.map(b => `<option value="${escapeHtml(b)}">👤 ${escapeHtml(b)} (${buyerMap[b].count}件 · ${formatBuyerAmountLabel(buyerMap[b])})</option>`).join('') +
           `<option value="all">📦 全部品項（含未標購買人）</option>`;
         if (buyers.includes(mainFilterBuyer) || mainFilterBuyer === '__any__') {
           buyerSel.value = mainFilterBuyer;
@@ -3469,8 +3556,9 @@
       return map[receipt.category] || { main: '其他', sub: '其他' };
     }
 
-    function getMozeAccount(payment) {
-      if (payment === '現金') return '日幣現金';
+    function getMozeAccount(payment, isTwdOnly = false) {
+      if (payment === '現金') return isTwdOnly ? '台幣現金' : '日幣現金';
+      if (payment === 'LINE Pay') return 'LINE Pay';
       if (payment === 'SUICA - O') return 'SUICA - O';
       if (payment && (payment.includes('Suica') || payment.includes('SUICA'))) return 'SUICA - W';
       return '中信ANA';
@@ -3495,15 +3583,16 @@
         const isRefund = !!r.isRefundIncome;
         const recordType = isRefund ? '收入' : '支出';
         const cat = isRefund ? { main: '收入', sub: '臨時收入' } : getMozeCategory(r);
-        const account = getMozeAccount(r.payment);
+        const isTwdOnly = isTwdOnlyReceipt(r);
+        const account = getMozeAccount(r.payment, isTwdOnly);
         const isCard = !!(r.payment && r.payment.includes('信用'));
         const hasCtbcTwd = isCard && !isRefund && r.ctbcAmountTwd > 0;
-        const isTwdOnly = !(Number(r.totalYen) > 0) && hasCtbcTwd;
+        const twdOnlyAmt = Math.abs(getTwdOnlyAmount(r));
         const feeTwd = (r.ctbcFeeTwd && r.ctbcFeeTwd > 0) ? Math.abs(r.ctbcFeeTwd) : 0;
         const useTwdSingleRow = (mode === 'twd_billed' && hasCtbcTwd) || isTwdOnly;
 
         const currency = useTwdSingleRow ? 'TWD' : 'JPY';
-        const rawAmt = useTwdSingleRow ? r.ctbcAmountTwd : (r.totalYen || 0);
+        const rawAmt = useTwdSingleRow ? (hasCtbcTwd ? r.ctbcAmountTwd : (r.totalTwd || twdOnlyAmt)) : (r.totalYen || 0);
         const amount = isRefund ? Math.abs(rawAmt) : -(Math.abs(rawAmt));
         const feeCol = useTwdSingleRow && feeTwd > 0 ? -feeTwd : 0;
 
@@ -3515,13 +3604,16 @@
           const jp = i.jpName ? ` (${i.jpName})` : '';
           const buyerTag = i.buyer ? ` [${i.buyer}]` : '';
           const noteTag = i.note ? ` - ${i.note}` : '';
-          const priceStr = (isTwdOnly && !(Number(i.price) > 0)) ? '' : ` ¥${i.price}`;
+          const priceStr = isTwdOnly
+            ? (Number(i.price) > 0 ? ` NT$${i.price}` : '')
+            : ` ¥${i.price}`;
           return `${idx + 1}. ${i.name}${jp} ×${i.qty}${priceStr}${buyerTag}${noteTag}`;
         });
 
         const descParts = [];
         if (isTwdOnly) {
-          descParts.push(`🇹🇼 台幣直接消費：NT$ ${Number(r.ctbcAmountTwd).toLocaleString()}${feeTwd > 0 ? ` + 手續費 NT$ ${feeTwd.toLocaleString()}` : ''}`);
+          const dispTwd = hasCtbcTwd ? Number(r.ctbcAmountTwd) : (Number(r.totalTwd) || twdOnlyAmt);
+          descParts.push(`🇹🇼 台幣直接消費：NT$ ${dispTwd.toLocaleString()}${feeTwd > 0 ? ` + 手續費 NT$ ${feeTwd.toLocaleString()}` : ''}`);
         } else if (hasCtbcTwd) {
           const feeText = feeTwd > 0 ? ` + 海外手續費 NT$ ${feeTwd.toLocaleString()}` : '';
           descParts.push(`💴 日幣原價：¥${(r.totalYen || 0).toLocaleString()}（🏦 中信請款 NT$ ${Number(r.ctbcAmountTwd).toLocaleString()}${feeText}）`);
@@ -3742,8 +3834,10 @@
                   ${row.note ? `<div class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 inline-block px-1.5 py-0.5 rounded mt-1 ml-4">📝 ${escapeHtml(row.note)}</div>` : ''}
                 </div>
                 <div class="text-right shrink-0">
-                  <div class="font-mono font-bold text-slate-800 text-sm">¥${row.lineYen.toLocaleString()}</div>
-                  <div class="font-mono text-[11px] font-medium ${row.hasCtbc ? 'text-teal-600' : 'text-slate-400'}">約 NT$ ${row.lineTwd.toLocaleString()}</div>
+                  ${row.isTwdItem
+                    ? `<div class="font-mono font-bold text-teal-700 text-sm">NT$ ${row.lineTwd.toLocaleString()}</div>`
+                    : `<div class="font-mono font-bold text-slate-800 text-sm">¥${row.lineYen.toLocaleString()}</div>
+                  <div class="font-mono text-[11px] font-medium ${row.hasCtbc ? 'text-teal-600' : 'text-slate-400'}">約 NT$ ${row.lineTwd.toLocaleString()}</div>`}
                 </div>
               </div>
             `).join('')}
@@ -3806,17 +3900,18 @@
       const byBuyer = {};
 
       sortedReceipts.forEach(r => {
+        const isTwdReceipt = isTwdOnlyReceipt(r);
         const { hasCtbc, effectiveRate, rateLabel } = getReceiptEffectiveRate(r, fallbackRate);
 
         (r.items || []).forEach(item => {
           const itemBuyer = (item.buyer || '').trim();
-          const matched = buyerFilter === 'all' || (buyerFilter === '__any__' ? !!itemBuyer : itemBuyer === buyerFilter);
+          const matched = buyerFilter === 'all' || (buyerFilter === '__any__' ? !!itemBuyer : itemBuyer === filterBuyer);
           if (!matched) return;
 
           const qty = Number(item.qty) || 1;
           const price = Number(item.price) || 0;
-          const lineYen = qty * price;
-          const lineTwd = Math.round(lineYen * effectiveRate);
+          const lineYen = isTwdReceipt ? 0 : qty * price;
+          const lineTwd = isTwdReceipt ? Math.round(qty * price) : Math.round(lineYen * effectiveRate);
           const buyerDisplay = itemBuyer || '未標購買人';
 
           receiptIdSet.add(r.id);
@@ -3830,6 +3925,7 @@
 
           rows.push({
             receiptId: r.id,
+            isTwdItem: isTwdReceipt,
             hasCtbc,
             buyer: buyerDisplay,
             time: (r.time || '').replace('T', ' '),
@@ -3840,7 +3936,7 @@
             price,
             lineYen,
             lineTwd,
-            rateLabel,
+            rateLabel: isTwdReceipt ? '台幣直記' : rateLabel,
             taxFree: !!r.taxFree,
             note: item.note || ''
           });
@@ -4157,13 +4253,19 @@
           }
 
           ctx.textAlign = 'right';
-          ctx.fillStyle = '#1E293B';
-          ctx.font = `700 15px ${fontMono}`;
-          ctx.fillText(`¥${row.lineYen.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 12);
+          if (row.isTwdItem) {
+            ctx.fillStyle = '#0F766E';
+            ctx.font = `700 15px ${fontMono}`;
+            ctx.fillText(`NT$ ${row.lineTwd.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 14);
+          } else {
+            ctx.fillStyle = '#1E293B';
+            ctx.font = `700 15px ${fontMono}`;
+            ctx.fillText(`¥${row.lineYen.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 12);
 
-          ctx.fillStyle = row.hasCtbc ? '#0D9488' : '#64748B';
-          ctx.font = `600 12px ${fontMono}`;
-          ctx.fillText(`約 NT$ ${row.lineTwd.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 32);
+            ctx.fillStyle = row.hasCtbc ? '#0D9488' : '#64748B';
+            ctx.font = `600 12px ${fontMono}`;
+            ctx.fillText(`約 NT$ ${row.lineTwd.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 32);
+          }
           ctx.textAlign = 'left';
 
           curY += rowH;
