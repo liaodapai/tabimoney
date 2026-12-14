@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v45</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v46</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -3967,7 +3967,7 @@
 
         (r.items || []).forEach(item => {
           const itemBuyer = (item.buyer || '').trim();
-          const matched = buyerFilter === 'all' || (buyerFilter === '__any__' ? !!itemBuyer : itemBuyer === filterBuyer);
+          const matched = buyerFilter === 'all' || (buyerFilter === '__any__' ? !!itemBuyer : itemBuyer === buyerFilter);
           if (!matched) return;
 
           const qty = Number(item.qty) || 1;
