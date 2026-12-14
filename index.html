@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v46</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v47</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -328,13 +328,29 @@
             <!-- 退稅與記帳APP同步選項 -->
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
               <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-emerald-50/50 cursor-pointer transition">
-                <input type="checkbox" id="isTaxFree" class="w-4 h-4 accent-emerald-600 rounded">
+                <input type="checkbox" id="isTaxFree" onchange="toggleTaxRefundFieldsRow()" class="w-4 h-4 accent-emerald-600 rounded">
                 <span class="text-xs font-semibold text-slate-700">🏷️ 已辦理退稅 (Tax-Free)</span>
               </label>
               <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-blue-50/50 cursor-pointer transition">
                 <input type="checkbox" id="syncedToApp" class="w-4 h-4 accent-blue-600 rounded">
                 <span class="text-xs font-semibold text-slate-700">📱 已記帳到記帳APP</span>
               </label>
+            </div>
+
+            <!-- 事後退稅金額與分攤設定 (勾選退稅或有填入金額時顯示) -->
+            <div id="taxRefundFieldsRow" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-emerald-50/60 border border-emerald-200">
+              <div>
+                <label class="block text-xs font-semibold text-emerald-800 mb-1">💴 機場 / 事後實領退稅 (JPY，選填)</label>
+                <input type="number" id="receiptTaxRefundYen" min="0" step="1" placeholder="例：873" class="w-full text-xs px-3 py-2 border border-emerald-200 bg-white rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none font-mono font-semibold text-emerald-800">
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-emerald-800 mb-1">📊 代購分帳退稅分攤方式</label>
+                <select id="receiptTaxRefundMode" class="w-full text-xs px-3 py-2 border border-emerald-200 bg-white rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none font-medium text-slate-700">
+                  <option value="proportional">品項為含稅價 → 按金額比例扣還購買人</option>
+                  <option value="tax_item">只折抵「消費稅」品項（如唐吉訶德）</option>
+                  <option value="exclude">品項已寫未稅價 → 不重複扣購買人</option>
+                </select>
+              </div>
             </div>
 
             <!-- 備註說明 & 中信請款台幣與海外手續費 -->
@@ -399,10 +415,15 @@
                 </h3>
                 <span id="tableBadgeCount" class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full font-medium">0 筆</span>
               </div>
-              <button id="btnCtbcModal" type="button" onclick="openCtbcModal()" class="px-2.5 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition whitespace-nowrap">
-                <i data-lucide="landmark" class="w-3.5 h-3.5"></i>
-                <span>中信對帳</span>
-              </button>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button id="btnTaxRefundModal" type="button" onclick="openTaxRefundModal()" class="px-2.5 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition whitespace-nowrap">
+                  <span>🧾 退稅試算</span>
+                </button>
+                <button id="btnCtbcModal" type="button" onclick="openCtbcModal()" class="px-2.5 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 rounded-lg text-xs font-semibold flex items-center gap-1 transition whitespace-nowrap">
+                  <i data-lucide="landmark" class="w-3.5 h-3.5"></i>
+                  <span>中信對帳</span>
+                </button>
+              </div>
             </div>
 
             <!-- 搜尋與多條件篩選 (含日期、分類、狀態) -->
@@ -686,6 +707,39 @@
     </div>
   </div>
 
+  <!-- 退稅對帳試算表 Modal -->
+  <div id="taxRefundModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-3xl w-full p-5 sm:p-6 space-y-4 max-h-[92vh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
+        <div>
+          <h3 class="font-bold text-slate-900 flex items-center gap-2 text-base">
+            <span>🧾 退稅對帳試算表（J-TaxRefund / 機場現金退稅配對）</span>
+          </h3>
+          <p class="text-[11px] text-slate-500 mt-0.5">自動將機場退稅結算單與原含稅收據配對，算出每位購買人應分回的日幣與台幣金額；未稅品項單不重複扣稅。</p>
+        </div>
+        <button type="button" onclick="closeTaxRefundModal()" class="text-slate-400 hover:text-slate-600 p-1">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div id="taxRefundModalBody" class="flex-1 overflow-y-auto space-y-4 pr-1">
+        <!-- 由 JS 動態產生 -->
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 shrink-0">
+        <button type="button" onclick="copyTaxRefundSummary()" class="px-3.5 py-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-xl text-xs font-semibold transition">
+          📋 複製退稅分攤文字
+        </button>
+        <div class="flex items-center gap-2 ml-auto">
+          <button type="button" id="btnSaveTaxRefundLinks" onclick="saveTaxRefundLinksToReceipts()" class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold shadow-sm transition">
+            💾 套用並儲存至收據
+          </button>
+          <button type="button" onclick="closeTaxRefundModal()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-medium">關閉</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- 匯出選項 Modal (支援 MOZE 3.0 格式 + 家人分帳/購買人明細表) -->
   <div id="exportModal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
     <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
@@ -765,6 +819,11 @@
             <option value="__any__">🛍️ 所有已標購買人 / 代購明細</option>
           </select>
         </div>
+
+        <label class="flex items-center gap-2 p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 cursor-pointer">
+          <input type="checkbox" id="exportDeductTaxRefund" checked onchange="setDeductBuyerTaxRefund(this.checked)" class="w-4 h-4 accent-emerald-600 rounded">
+          <span class="text-xs font-semibold text-emerald-800">🏷️ 自動扣除已領機場退稅（含稅單依比例扣還，未稅單不重扣）</span>
+        </label>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <button type="button" onclick="exportBuyerCSV()" class="p-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-left shadow-sm transition flex items-center justify-between">
@@ -850,10 +909,26 @@
     let currentChartType = 'category';
     let chartInstance = null;
     let buyerViewMode = 'clean'; // 'clean' = 精簡截圖清單, 'full' = 完整收據對照
+    let deductBuyerTaxRefund = true; // 購買人清單預設扣除機場已領退稅
 
     function setBuyerViewMode(mode) {
       buyerViewMode = mode === 'full' ? 'full' : 'clean';
       renderReceiptTable();
+    }
+
+    function setDeductBuyerTaxRefund(enabled) {
+      deductBuyerTaxRefund = !!enabled;
+      const modalChk = document.getElementById('exportDeductTaxRefund');
+      if (modalChk) modalChk.checked = deductBuyerTaxRefund;
+      renderReceiptTable();
+    }
+
+    function toggleTaxRefundFieldsRow() {
+      const row = document.getElementById('taxRefundFieldsRow');
+      if (!row) return;
+      const isTaxFree = !!document.getElementById('isTaxFree')?.checked;
+      const hasVal = (parseFloat(document.getElementById('receiptTaxRefundYen')?.value) || 0) > 0;
+      row.classList.toggle('hidden', !(isTaxFree || hasVal));
     }
 
     // 分類圖示與樣式對應
@@ -2418,6 +2493,9 @@
         const ctbcFeeVal = parseFloat(ctbcFeeRaw);
         const ctbcFeeTwd = ctbcFeeRaw !== '' && !isNaN(ctbcFeeVal) && ctbcFeeVal >= 0 ? ctbcFeeVal : null;
         const taxFree = document.getElementById('isTaxFree').checked;
+        const taxRefundRaw = parseFloat(document.getElementById('receiptTaxRefundYen')?.value);
+        const taxRefundYen = !isNaN(taxRefundRaw) && taxRefundRaw > 0 ? Math.round(taxRefundRaw) : 0;
+        const taxRefundMode = document.getElementById('receiptTaxRefundMode')?.value || 'proportional';
         const isRefundIncome = document.getElementById('isRefundIncome').value === 'true';
         const syncedToApp = document.getElementById('syncedToApp').checked;
         const image = currentReceiptImages[0] || document.getElementById('receiptImageData').value;
@@ -2447,7 +2525,7 @@
         const totalYen = currency === 'TWD' ? 0 : resolvedAmt;
         const totalTwd = currency === 'TWD' ? resolvedAmt : undefined;
 
-        const receiptObj = { id, store, category, time, payment, currency, totalYen, ...(totalTwd !== undefined ? { totalTwd } : {}), notes, ctbcAmountTwd, ctbcFeeTwd, taxFree, isRefundIncome, syncedToApp, image, images, items, updatedAt: Date.now() };
+        const receiptObj = { id, store, category, time, payment, currency, totalYen, ...(totalTwd !== undefined ? { totalTwd } : {}), notes, ctbcAmountTwd, ctbcFeeTwd, taxFree, ...(taxRefundYen > 0 ? { taxRefundYen, taxRefundMode } : {}), isRefundIncome, syncedToApp, image, images, items, updatedAt: Date.now() };
 
         // 檢查是否為編輯舊資料
         const existingIdx = receipts.findIndex(r => r.id === id);
@@ -2474,6 +2552,9 @@
     function resetReceiptForm() {
       document.getElementById('receiptForm').reset();
       document.getElementById('editReceiptId').value = '';
+      if (document.getElementById('receiptTaxRefundYen')) document.getElementById('receiptTaxRefundYen').value = '';
+      if (document.getElementById('receiptTaxRefundMode')) document.getElementById('receiptTaxRefundMode').value = 'proportional';
+      toggleTaxRefundFieldsRow();
       setReceiptCurrency('JPY');
       setRecordType(false);
       clearImagePreview();
@@ -2503,6 +2584,14 @@
       document.getElementById('ctbcAmountTwd').value = rec.ctbcAmountTwd || '';
       document.getElementById('ctbcFeeTwd').value = rec.ctbcFeeTwd ?? '';
       document.getElementById('isTaxFree').checked = !!rec.taxFree;
+      if (document.getElementById('receiptTaxRefundYen')) {
+        const autoInfo = (!rec.taxRefundYen && !rec.isRefundIncome) ? buildTaxRefundReconciliation().refundMap.get(rec.id) : null;
+        document.getElementById('receiptTaxRefundYen').value = rec.taxRefundYen || (autoInfo ? autoInfo.refundYen : '') || '';
+      }
+      if (document.getElementById('receiptTaxRefundMode')) {
+        document.getElementById('receiptTaxRefundMode').value = rec.taxRefundMode || inferDefaultTaxRefundMode(rec);
+      }
+      toggleTaxRefundFieldsRow();
       setRecordType(!!rec.isRefundIncome);
       document.getElementById('syncedToApp').checked = !!rec.syncedToApp;
       document.getElementById('submitBtnText').textContent = '更新此收據紀錄';
@@ -2900,14 +2989,28 @@
         : `${filtered.length} 筆 · ¥${filteredYen.toLocaleString()}`;
 
       let buyerData = null;
+      const refundMap = buildTaxRefundReconciliation().refundMap;
       if (buyerBanner) {
         if (filterBuyer !== 'all') {
-          buyerData = collectBuyerExportData(filterBuyer, filterDate, { sourceReceipts: filtered, preserveOrder: true });
+          buyerData = collectBuyerExportData(filterBuyer, filterDate, {
+            sourceReceipts: filtered,
+            preserveOrder: true,
+            deductRefund: deductBuyerTaxRefund
+          });
           const label = filterBuyer === '__any__' ? '所有已標購買人品項' : `購買人「${escapeHtml(filterBuyer)}」`;
           const isClean = buyerViewMode === 'clean';
+          const refundNoteHtml = (deductBuyerTaxRefund && buyerData.totalRefundDeductedYen > 0)
+            ? ` <span class="text-[11px] bg-emerald-100 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded-full font-semibold">已扣退稅 -¥${buyerData.totalRefundDeductedYen.toLocaleString()}</span>`
+            : '';
+          const totalYenText = buyerData.totalTwdOnly > 0
+            ? (buyerData.totalYen > 0 ? `¥${buyerData.totalYen.toLocaleString()} + NT$ ${buyerData.totalTwdOnly.toLocaleString()}` : `NT$ ${buyerData.totalTwdOnly.toLocaleString()}`)
+            : `¥${buyerData.totalYen.toLocaleString()}`;
           buyerBanner.innerHTML = `
-            <span class="font-semibold">👤 ${label}：共 ${buyerData.receiptCount} 筆消費 / ${buyerData.totalQty} 件商品 · 合計 <strong class="text-rose-600 font-mono">¥${buyerData.totalYen.toLocaleString()}</strong>（約 NT$ ${buyerData.totalTwd.toLocaleString()}）</span>
+            <span class="font-semibold">👤 ${label}：共 ${buyerData.receiptCount} 筆消費 / ${buyerData.totalQty} 件商品 · 合計 <strong class="text-rose-600 font-mono">${totalYenText}</strong>（約 NT$ ${buyerData.totalTwd.toLocaleString()}）${refundNoteHtml}</span>
             <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="setDeductBuyerTaxRefund(${!deductBuyerTaxRefund})" title="切換是否扣除機場已領退稅" class="text-[11px] px-2.5 py-1 rounded-md font-semibold border transition ${deductBuyerTaxRefund ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs' : 'bg-white text-slate-600 border-slate-300 hover:bg-emerald-50 hover:text-emerald-700'}">
+                ${deductBuyerTaxRefund ? '✅ 已扣退稅' : '🏷️ 未扣退稅'}
+              </button>
               <div class="inline-flex bg-white p-0.5 rounded-lg border border-blue-200 text-[11px]">
                 <button type="button" onclick="setBuyerViewMode('clean')" class="px-2 py-0.5 rounded-md font-semibold transition ${isClean ? 'bg-blue-600 text-white shadow-xs' : 'text-slate-600 hover:text-blue-700'}">📸 精簡清單</button>
                 <button type="button" onclick="setBuyerViewMode('full')" class="px-2 py-0.5 rounded-md font-semibold transition ${!isClean ? 'bg-slate-700 text-white shadow-xs' : 'text-slate-600 hover:text-slate-800'}">🧾 完整收據</button>
@@ -2996,15 +3099,20 @@
           </button>
         ` : '';
 
+        const linkedRefund = refundMap.get(r.id);
         const taxFreeBadge = r.isRefundIncome ? `
           <span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-700 border border-emerald-300">
             ➕ 退稅返金 (+)
           </span>
-        ` : (r.taxFree ? `
+        ` : `${r.taxFree ? `
           <span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-medium bg-emerald-100 text-emerald-700 border border-emerald-200">
             🏷️ 已退稅
           </span>
-        ` : '');
+        ` : ''}${linkedRefund ? `
+          <span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            💴 退稅返現 -¥${linkedRefund.refundYen.toLocaleString()}
+          </span>
+        ` : ''}`;
 
         const appCheckBtn = ro ? `
           <span class="mt-2 inline-flex items-center gap-1.5 text-xs px-2.5 py-1 rounded-xl border ${r.syncedToApp ? 'bg-blue-50 text-blue-700 border-blue-200 font-semibold' : 'bg-slate-50 text-slate-400 border-slate-200'}">
@@ -3577,6 +3685,8 @@
           buyerSel.value = buyers.length === 1 ? buyers[0] : '__any__';
         }
       }
+      const deductChk = document.getElementById('exportDeductTaxRefund');
+      if (deductChk) deductChk.checked = deductBuyerTaxRefund;
       document.getElementById('exportModal').classList.remove('hidden');
     }
 
@@ -3833,6 +3943,565 @@
       return { hasCtbc: true, effectiveRate, rateLabel };
     }
 
+    // 退稅對帳試算引擎（自動配對 J-TaxRefund / 機場現金退稅與原消費收據）
+    let taxRefundModeDraftMap = {};
+
+    function isTaxFeeItem(item) {
+      const text = `${item?.name || ''} ${item?.jpName || ''}`;
+      return /(消費[稅税]|免[稅税]手續費|\btax\b)/i.test(text);
+    }
+
+    function inferDefaultTaxRefundMode(receipt) {
+      if (!receipt) return 'proportional';
+      if (['proportional', 'tax_item', 'exclude'].includes(receipt.taxRefundMode)) {
+        return receipt.taxRefundMode;
+      }
+      const items = receipt.items || [];
+      if (items.some(isTaxFeeItem)) return 'tax_item';
+      const itemsSum = items.reduce((s, it) => s + (Number(it.qty) || 1) * (Number(it.price) || 0), 0);
+      const tot = Number(receipt.totalYen) || 0;
+      if (tot > 0 && itemsSum > 0 && (tot - itemsSum) / tot >= 0.06) {
+        return 'exclude';
+      }
+      return 'proportional';
+    }
+
+    function getTaxRefundModeLabel(mode) {
+      if (mode === 'tax_item') return '只折抵「消費稅」品項';
+      if (mode === 'exclude') return '品項已為未稅價（不重扣）';
+      return '含稅品項依比例折抵';
+    }
+
+    function extractDateFromRefundItem(item, fallbackYear) {
+      const raw = `${item?.jpName || ''} ${item?.note || ''} ${item?.name || ''}`;
+      const ymd = raw.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+      if (ymd) {
+        return `${ymd[1]}-${ymd[2].padStart(2, '0')}-${ymd[3].padStart(2, '0')}`;
+      }
+      const md = raw.match(/(\d{1,2})[-/](\d{1,2})/);
+      if (md && fallbackYear) {
+        return `${fallbackYear}-${md[1].padStart(2, '0')}-${md[2].padStart(2, '0')}`;
+      }
+      return '';
+    }
+
+    function extractStoreMatchTokens(text) {
+      let s = String(text || '').toLowerCase()
+        .replace(/唐吉[訶呵][德徳]/g, ' ドン・キホーテ ')
+        .replace(/\bsundrug\b/g, ' サンドラッグ ')
+        .replace(/退[税稅]|免[税稅]/g, ' ')
+        .replace(/\d{1,4}[-/]\d{1,2}([-/]\d{1,2})?/g, ' ')
+        .replace(/\bj&j\b/g, ' ')
+        .replace(/[（）()\[\]【】]/g, ' ');
+      return s.split(/[\s・\-_.,/\\]+/).map(t => t.trim()).filter(t => t.length >= 2 && t !== '本店' && t !== '支店');
+    }
+
+    function matchRefundItemToReceipt(refItem, refundReceipt, candidateReceipts, alreadyMatchedIds) {
+      const refYear = (refundReceipt?.time || '').slice(0, 4) || String(new Date().getFullYear());
+      const targetDate = extractDateFromRefundItem(refItem, refYear);
+      const refundYen = (Number(refItem.qty) || 1) * (Number(refItem.price) || 0);
+      const itemTokens = extractStoreMatchTokens(refItem.name);
+      if (itemTokens.length === 0) return null;
+
+      let best = null;
+      let bestScore = -Infinity;
+
+      candidateReceipts.forEach(r => {
+        if (alreadyMatchedIds.has(r.id) || r.isRefundIncome || isTwdOnlyReceipt(r)) return;
+        const rDate = (r.time || '').slice(0, 10);
+        if (targetDate && rDate !== targetDate) return;
+
+        const storeLower = (r.store || '').toLowerCase();
+        const storeCompact = storeLower.replace(/[\s・\-_.,/\\（）()]/g, '');
+        let tokenScore = 0;
+        let matchedCount = 0;
+        itemTokens.forEach(tok => {
+          const tokCompact = tok.replace(/[\s・]/g, '');
+          if (storeLower.includes(tok) || (tokCompact.length >= 2 && storeCompact.includes(tokCompact))) {
+            matchedCount++;
+            tokenScore += Math.min(24, tokCompact.length * 4);
+          }
+        });
+        if (matchedCount === 0) return;
+
+        const tot = Number(r.totalYen) || 0;
+        let score = tokenScore + matchedCount * 10;
+        score += tot >= 5000 ? 60 : -50;
+        if (refundYen > 0 && tot > refundYen * 5) score += 40;
+        if (r.taxFree) score += 20;
+        if (refundYen > 0 && tot > 0) {
+          const ratio = refundYen / tot;
+          if (ratio >= 0.04 && ratio <= 0.12) {
+            score += Math.round(30 - Math.abs(ratio - 0.075) * 300);
+          }
+        }
+        if (score > bestScore) {
+          bestScore = score;
+          best = r;
+        }
+      });
+
+      return bestScore > 0 ? best : null;
+    }
+
+    function allocateTaxRefundToItems(receipt, refundYen, mode) {
+      const items = receipt?.items || [];
+      const allocations = items.map(() => 0);
+      const cleanRefund = Math.max(0, Math.round(Number(refundYen) || 0));
+      if (cleanRefund <= 0 || items.length === 0 || mode === 'exclude') {
+        return {
+          mode,
+          allocations,
+          unallocatedYen: cleanRefund,
+          unallocatedReason: mode === 'exclude' && cleanRefund > 0
+            ? '此單品項已為未稅價（差額屬未列消費稅），代購不重複扣稅'
+            : ''
+        };
+      }
+
+      const eligible = [];
+      items.forEach((it, idx) => {
+        const lineYen = (Number(it.qty) || 1) * (Number(it.price) || 0);
+        if (lineYen <= 0) return;
+        if (mode === 'tax_item' && !isTaxFeeItem(it)) return;
+        eligible.push({ idx, weight: lineYen });
+      });
+
+      if (eligible.length === 0) {
+        return {
+          mode,
+          allocations,
+          unallocatedYen: cleanRefund,
+          unallocatedReason: mode === 'tax_item'
+            ? '收據明細未列獨立「消費稅」品項，退稅不扣除個別商品'
+            : '收據沒有可分攤退稅的品項'
+        };
+      }
+
+      const totalWeight = eligible.reduce((s, e) => s + e.weight, 0);
+      const provisional = eligible.map(e => {
+        const exact = Math.min(e.weight, cleanRefund * (e.weight / totalWeight));
+        const floor = Math.floor(exact);
+        return { ...e, floor, rem: exact - floor };
+      });
+
+      let assigned = provisional.reduce((s, p) => s + p.floor, 0);
+      provisional.forEach(p => { allocations[p.idx] = p.floor; });
+
+      const byRem = [...provisional].sort((a, b) => (b.rem - a.rem) || (a.idx - b.idx));
+      for (const p of byRem) {
+        if (assigned >= cleanRefund) break;
+        if (allocations[p.idx] < Math.round(p.weight)) {
+          allocations[p.idx] += 1;
+          assigned += 1;
+        }
+      }
+
+      return {
+        mode,
+        allocations,
+        unallocatedYen: Math.max(0, cleanRefund - assigned),
+        unallocatedReason: assigned < cleanRefund ? '已將消費稅品項全額折抵' : ''
+      };
+    }
+
+    function buildTaxRefundReconciliation(useDraftModes = false) {
+      const fallbackRate = getExchangeRate();
+      const refundMap = new Map();
+      const entries = [];
+      const matchedReceiptIds = new Set();
+
+      const refundIncomeReceipts = receipts
+        .filter(r => r.isRefundIncome && !isTwdOnlyReceipt(r) && (r.items || []).length > 0)
+        .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+
+      const normalReceipts = [...receipts].sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+
+      let itemizedRefundSum = 0;
+      let actualRefundCashSum = 0;
+
+      refundIncomeReceipts.forEach(refRec => {
+        actualRefundCashSum += Number(refRec.totalYen) || 0;
+        (refRec.items || []).forEach((refItem, idx) => {
+          const itemRefundYen = Math.round((Number(refItem.qty) || 1) * (Number(refItem.price) || 0));
+          if (itemRefundYen <= 0) return;
+          itemizedRefundSum += itemRefundYen;
+
+          const matched = matchRefundItemToReceipt(refItem, refRec, normalReceipts, matchedReceiptIds);
+          if (matched) matchedReceiptIds.add(matched.id);
+
+          const effectiveRefundYen = matched && Number(matched.taxRefundYen) > 0
+            ? Math.round(Number(matched.taxRefundYen))
+            : itemRefundYen;
+          const mode = matched
+            ? (useDraftModes && taxRefundModeDraftMap[matched.id] ? taxRefundModeDraftMap[matched.id] : inferDefaultTaxRefundMode(matched))
+            : 'proportional';
+
+          if (matched) {
+            refundMap.set(matched.id, {
+              refundYen: effectiveRefundYen,
+              mode,
+              source: Number(matched.taxRefundYen) > 0 ? 'manual' : 'auto_jtax',
+              refundReceiptId: refRec.id,
+              refundStore: refRec.store || '機場退稅',
+              refundItemName: refItem.name || ''
+            });
+          }
+
+          entries.push({
+            key: `${refRec.id}-${idx}`,
+            refundReceipt: refRec,
+            refundItemName: refItem.name || '',
+            refundItemSub: refItem.jpName || '',
+            refundYen: effectiveRefundYen,
+            matchedReceipt: matched,
+            mode,
+            source: matched && Number(matched.taxRefundYen) > 0 ? 'manual' : 'auto_jtax'
+          });
+        });
+      });
+
+      // 補充使用者手動填寫 taxRefundYen、但不在退稅彙總單內的收據
+      normalReceipts.forEach(r => {
+        if (r.isRefundIncome || isTwdOnlyReceipt(r)) return;
+        const manualYen = Math.round(Number(r.taxRefundYen) || 0);
+        if (manualYen > 0 && !refundMap.has(r.id)) {
+          const mode = useDraftModes && taxRefundModeDraftMap[r.id]
+            ? taxRefundModeDraftMap[r.id]
+            : inferDefaultTaxRefundMode(r);
+          refundMap.set(r.id, {
+            refundYen: manualYen,
+            mode,
+            source: 'manual',
+            refundReceiptId: r.id,
+            refundStore: r.store || '',
+            refundItemName: '單筆收據退稅紀錄'
+          });
+          entries.push({
+            key: `manual-${r.id}`,
+            refundReceipt: null,
+            refundItemName: `${r.store} (手動退稅額)`,
+            refundItemSub: (r.time || '').slice(0, 10),
+            refundYen: manualYen,
+            matchedReceipt: r,
+            mode,
+            source: 'manual'
+          });
+        }
+      });
+
+      const byBuyer = {};
+      let totalMatchedOriginalYen = 0;
+      let totalMatchedOriginalTwd = 0;
+      let totalAllocatedYen = 0;
+      let totalAllocatedTwd = 0;
+      let totalUnallocatedYen = 0;
+
+      entries.forEach(entry => {
+        const r = entry.matchedReceipt;
+        if (!r) {
+          totalUnallocatedYen += entry.refundYen;
+          entry.allocResult = null;
+          entry.buyerShares = [];
+          return;
+        }
+        const { hasCtbc, effectiveRate } = getReceiptEffectiveRate(r, fallbackRate);
+        const recTotYen = Number(r.totalYen) || 0;
+        totalMatchedOriginalYen += recTotYen;
+        totalMatchedOriginalTwd += Math.round(recTotYen * effectiveRate);
+
+        const allocResult = allocateTaxRefundToItems(r, entry.refundYen, entry.mode);
+        entry.allocResult = allocResult;
+        entry.hasCtbc = hasCtbc;
+        entry.effectiveRate = effectiveRate;
+
+        const shareMap = {};
+        (r.items || []).forEach((it, idx) => {
+          const b = (it.buyer || '').trim() || '未標購買人';
+          const lineYen = (Number(it.qty) || 1) * (Number(it.price) || 0);
+          const refY = allocResult.allocations[idx] || 0;
+          if (!shareMap[b]) shareMap[b] = { buyer: b, rawYen: 0, refundYen: 0 };
+          shareMap[b].rawYen += lineYen;
+          shareMap[b].refundYen += refY;
+        });
+
+        entry.buyerShares = Object.values(shareMap)
+          .filter(s => s.refundYen > 0 || s.rawYen > 0)
+          .map(s => {
+            const refundTwd = Math.round(s.refundYen * effectiveRate);
+            return {
+              ...s,
+              refundTwd,
+              pct: recTotYen > 0 ? (s.rawYen / recTotYen) * 100 : 0
+            };
+          })
+          .sort((a, b) => (b.refundYen - a.refundYen) || (b.rawYen - a.rawYen));
+
+        entry.buyerShares.forEach(s => {
+          if (s.refundYen <= 0) return;
+          if (!byBuyer[s.buyer]) byBuyer[s.buyer] = { buyer: s.buyer, refundYen: 0, refundTwd: 0, receiptCount: 0 };
+          byBuyer[s.buyer].refundYen += s.refundYen;
+          byBuyer[s.buyer].refundTwd += s.refundTwd;
+          byBuyer[s.buyer].receiptCount += 1;
+          totalAllocatedYen += s.refundYen;
+          totalAllocatedTwd += s.refundTwd;
+        });
+
+        totalUnallocatedYen += allocResult.unallocatedYen;
+      });
+
+      return {
+        refundMap,
+        entries,
+        byBuyer,
+        refundIncomeReceipts,
+        itemizedRefundSum,
+        actualRefundCashSum,
+        cashRoundingDiff: itemizedRefundSum - actualRefundCashSum,
+        totalMatchedOriginalYen,
+        totalMatchedOriginalTwd,
+        totalAllocatedYen,
+        totalAllocatedTwd,
+        totalUnallocatedYen
+      };
+    }
+
+    function openTaxRefundModal() {
+      taxRefundModeDraftMap = {};
+      const data = buildTaxRefundReconciliation(false);
+      data.entries.forEach(e => {
+        if (e.matchedReceipt) taxRefundModeDraftMap[e.matchedReceipt.id] = e.mode;
+      });
+      renderTaxRefundModalBody();
+      document.getElementById('taxRefundModal').classList.remove('hidden');
+      lucide.createIcons();
+    }
+
+    function closeTaxRefundModal() {
+      document.getElementById('taxRefundModal').classList.add('hidden');
+    }
+
+    function previewTaxRefundModeChange(receiptId, newMode) {
+      taxRefundModeDraftMap[receiptId] = newMode;
+      renderTaxRefundModalBody();
+    }
+
+    function jumpToBuyerFilterFromRefund(buyer) {
+      closeTaxRefundModal();
+      const sel = document.getElementById('filterBuyer');
+      if (sel) {
+        const hasOpt = Array.from(sel.options).some(o => o.value === buyer);
+        if (hasOpt) {
+          sel.value = buyer;
+          setDeductBuyerTaxRefund(true);
+        }
+      }
+    }
+
+    function renderTaxRefundModalBody() {
+      const body = document.getElementById('taxRefundModalBody');
+      if (!body) return;
+      const ro = isReadOnlyMode();
+      const saveBtn = document.getElementById('btnSaveTaxRefundLinks');
+      if (saveBtn) saveBtn.classList.toggle('hidden', ro);
+
+      const data = buildTaxRefundReconciliation(true);
+      if (data.entries.length === 0) {
+        body.innerHTML = `
+          <div class="p-8 text-center text-slate-500 text-xs bg-slate-50 rounded-xl border border-slate-200">
+            目前還沒有找到「退稅返金 (+)」或含退稅金額的收據紀錄。可在左側勾選「已辦理退稅」並填入實領退稅日幣，或匯入 J-TaxRefund 結算單。
+          </div>
+        `;
+        return;
+      }
+
+      const fallbackRate = getExchangeRate();
+      const cashDisplayYen = data.actualRefundCashSum > 0 ? data.actualRefundCashSum : data.itemizedRefundSum;
+      const cashDisplayTwd = Math.round(cashDisplayYen * fallbackRate);
+      const matchedCount = data.entries.filter(e => !!e.matchedReceipt).length;
+
+      const buyerSummaryHtml = Object.values(data.byBuyer)
+        .sort((a, b) => b.refundYen - a.refundYen)
+        .map(b => {
+          const canFilter = b.buyer !== '未標購買人';
+          return `
+            <button type="button" ${canFilter ? `onclick="jumpToBuyerFilterFromRefund('${escapeHtml(b.buyer).replace(/'/g, "\\'")}')"` : 'disabled'}
+              class="text-left p-2.5 rounded-xl border transition ${canFilter ? 'bg-white hover:bg-blue-50 border-blue-200 cursor-pointer' : 'bg-slate-50 border-slate-200 opacity-80'}">
+              <div class="flex items-center justify-between gap-1.5">
+                <span class="text-xs font-bold text-slate-800">👤 ${escapeHtml(b.buyer)}</span>
+                <span class="text-[10px] text-slate-400">${b.receiptCount} 筆</span>
+              </div>
+              <div class="text-sm font-bold font-mono text-emerald-700 mt-1">-¥${b.refundYen.toLocaleString()}</div>
+              <div class="text-[11px] font-mono text-teal-600">約 -NT$ ${b.refundTwd.toLocaleString()}</div>
+              ${canFilter ? `<div class="text-[10px] text-blue-600 mt-0.5">點此看扣稅清單 →</div>` : ''}
+            </button>
+          `;
+        }).join('');
+
+      const entriesHtml = data.entries.map(e => {
+        const r = e.matchedReceipt;
+        if (!r) {
+          return `
+            <div class="p-3 rounded-xl border border-amber-200 bg-amber-50/60 flex items-center justify-between gap-2 text-xs">
+              <div>
+                <div class="font-bold text-amber-900">${escapeHtml(e.refundItemName)}</div>
+                <div class="text-[11px] text-amber-700">${escapeHtml(e.refundItemSub)} · 尚未自動配對到原收據</div>
+              </div>
+              <div class="font-mono font-bold text-emerald-700">¥${e.refundYen.toLocaleString()}</div>
+            </div>
+          `;
+        }
+
+        const rDate = (r.time || '').replace('T', ' ');
+        const pctOfReceipt = r.totalYen > 0 ? ((e.refundYen / r.totalYen) * 100).toFixed(2) : '0';
+        const sharesHtml = e.mode === 'exclude'
+          ? `<div class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">⚠️ <strong>未稅明細防呆</strong>：此單品項已用未稅價記帳（含稅刷卡 ¥${Number(r.totalYen).toLocaleString()}），退回的 ¥${e.refundYen.toLocaleString()} 用來折抵未列消費稅，代購清單不重複扣除。</div>`
+          : e.buyerShares.map(s => {
+              if (s.refundYen <= 0) {
+                return `<span class="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-lg bg-slate-100 text-slate-500 border border-slate-200">👤 ${escapeHtml(s.buyer)}：未稅原價 ¥${s.rawYen.toLocaleString()}（不重複扣稅）</span>`;
+              }
+              return `<span class="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium">👤 <strong>${escapeHtml(s.buyer)}</strong> 佔 ${s.pct.toFixed(1)}% → 退 <strong class="font-mono">-¥${s.refundYen.toLocaleString()}</strong> <span class="text-teal-700 font-mono">(-NT$ ${s.refundTwd.toLocaleString()})</span></span>`;
+            }).join('');
+
+        return `
+          <div class="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2.5 shadow-xs">
+            <div class="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div class="text-xs font-bold text-slate-900 flex flex-wrap items-center gap-1.5">
+                  <span>${escapeHtml(r.store)}</span>
+                  <span class="text-[11px] font-mono font-normal text-slate-400">${escapeHtml(rDate)}</span>
+                  ${e.hasCtbc ? '<span class="text-[10px] bg-teal-50 text-teal-700 border border-teal-200 px-1.5 py-0.5 rounded-full">🏦 含手續費實付匯率</span>' : ''}
+                </div>
+                <div class="text-[11px] text-slate-500 mt-0.5">
+                  原含稅總額 <span class="font-mono font-semibold text-slate-700">¥${Number(r.totalYen).toLocaleString()}</span>
+                  ${r.ctbcAmountTwd ? `（中信含手續費 NT$ ${(Number(r.ctbcAmountTwd) + (Number(r.ctbcFeeTwd) || 0)).toLocaleString()}）` : ''}
+                  · 實退比例 <span class="font-mono">${pctOfReceipt}%</span>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-sm font-bold font-mono text-emerald-700">退稅 +¥${e.refundYen.toLocaleString()}</div>
+                <div class="text-[11px] font-mono text-slate-500">約 NT$ ${Math.round(e.refundYen * (e.effectiveRate || fallbackRate)).toLocaleString()}</div>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-dashed border-slate-100">
+              <span class="text-[11px] font-semibold text-slate-600">分攤方式：</span>
+              <select ${ro ? 'disabled' : `onchange="previewTaxRefundModeChange('${r.id}', this.value)"`} class="text-[11px] px-2.5 py-1 border border-slate-300 rounded-lg bg-slate-50 text-slate-700 font-medium focus:outline-none focus:ring-1 focus:ring-emerald-500">
+                <option value="proportional" ${e.mode === 'proportional' ? 'selected' : ''}>品項為含稅價 → 按金額比例扣還購買人</option>
+                <option value="tax_item" ${e.mode === 'tax_item' ? 'selected' : ''}>只折抵「消費稅」品項（如唐吉訶德）</option>
+                <option value="exclude" ${e.mode === 'exclude' ? 'selected' : ''}>品項已寫未稅價 → 不重複扣購買人</option>
+              </select>
+            </div>
+
+            <div class="flex flex-wrap gap-1.5">
+              ${sharesHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      body.innerHTML = `
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200">
+            <div class="text-[11px] font-semibold text-emerald-700">機場退稅實領總額</div>
+            <div class="text-lg font-bold font-mono text-emerald-800 mt-0.5">+¥${cashDisplayYen.toLocaleString()}</div>
+            <div class="text-[11px] text-emerald-700 font-mono">約 NT$ ${cashDisplayTwd.toLocaleString()}${data.cashRoundingDiff !== 0 ? `（明細 ¥${data.itemizedRefundSum.toLocaleString()} / 尾差 ¥${data.cashRoundingDiff}）` : ''}</div>
+          </div>
+          <div class="p-3 rounded-xl bg-blue-50 border border-blue-200">
+            <div class="text-[11px] font-semibold text-blue-700">已配對退稅消費</div>
+            <div class="text-lg font-bold font-mono text-blue-900 mt-0.5">${matchedCount} / ${data.entries.length} 筆</div>
+            <div class="text-[11px] text-blue-700 font-mono">原總消費 ¥${data.totalMatchedOriginalYen.toLocaleString()}</div>
+          </div>
+          <div class="p-3 rounded-xl bg-teal-50 border border-teal-200">
+            <div class="text-[11px] font-semibold text-teal-700">購買人可分配退稅合計</div>
+            <div class="text-lg font-bold font-mono text-teal-900 mt-0.5">-¥${data.totalAllocatedYen.toLocaleString()}</div>
+            <div class="text-[11px] text-teal-700 font-mono">約 -NT$ ${data.totalAllocatedTwd.toLocaleString()}${data.totalUnallocatedYen > 0 ? ` · 未稅單抵稅 ¥${data.totalUnallocatedYen.toLocaleString()}` : ''}</div>
+          </div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="text-xs font-bold text-slate-800">👥 各購買人應分回退稅匯總（點擊可直接看該購買人扣稅後明細）</div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            ${buyerSummaryHtml || '<div class="col-span-full text-xs text-slate-400">尚無含稅品項購買人可分攤</div>'}
+          </div>
+        </div>
+
+        <div class="space-y-2.5">
+          <div class="text-xs font-bold text-slate-800">🏪 各店退稅配對明細（${data.entries.length} 筆）</div>
+          ${entriesHtml}
+        </div>
+      `;
+    }
+
+    async function copyTaxRefundSummary() {
+      const data = buildTaxRefundReconciliation(true);
+      if (data.entries.length === 0) return;
+
+      const lines = [
+        `🧾 日本退稅分攤試算表（實領 +¥${(data.actualRefundCashSum || data.itemizedRefundSum).toLocaleString()}）`,
+        '--------------------',
+        '【各購買人應分回退稅合計】'
+      ];
+      Object.values(data.byBuyer)
+        .sort((a, b) => b.refundYen - a.refundYen)
+        .forEach(b => {
+          lines.push(`・${b.buyer}：-¥${b.refundYen.toLocaleString()}（約 -NT$ ${b.refundTwd.toLocaleString()}）`);
+        });
+      lines.push('', '【各筆收據配對明細】');
+      data.entries.forEach(e => {
+        const r = e.matchedReceipt;
+        if (!r) {
+          lines.push(`・${e.refundItemName}：¥${e.refundYen.toLocaleString()}（未配對）`);
+          return;
+        }
+        const detail = e.mode === 'exclude'
+          ? '品項已為未稅價，不重複扣購買人'
+          : e.buyerShares.filter(s => s.refundYen > 0).map(s => `${s.buyer} -¥${s.refundYen.toLocaleString()}(-NT$${s.refundTwd})`).join('、');
+        lines.push(`・${(r.time || '').slice(0, 10)} ${r.store}：退 ¥${e.refundYen.toLocaleString()}｜${detail}`);
+      });
+
+      const text = lines.join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        alert('✅ 已複製退稅分攤明細文字，可直接貼到 LINE！');
+      } catch (_) {
+        window.prompt('請按 Ctrl+C 複製退稅試算明細：', text);
+      }
+    }
+
+    function saveTaxRefundLinksToReceipts() {
+      if (isReadOnlyMode()) {
+        alert('目前為唯讀瀏覽模式，無法修改收據資料！');
+        return;
+      }
+      const data = buildTaxRefundReconciliation(true);
+      let updatedCount = 0;
+      const now = Date.now();
+      data.entries.forEach(e => {
+        const r = e.matchedReceipt;
+        if (!r) return;
+        const idx = receipts.findIndex(item => item.id === r.id);
+        if (idx >= 0) {
+          const targetMode = taxRefundModeDraftMap[r.id] || e.mode || 'proportional';
+          receipts[idx].taxRefundYen = e.refundYen;
+          receipts[idx].taxRefundMode = targetMode;
+          receipts[idx].updatedAt = now;
+          updatedCount++;
+        }
+      });
+
+      if (updatedCount === 0) {
+        alert('沒有找到可套用的配對收據喔！');
+        return;
+      }
+
+      saveReceiptsToStorage();
+      pushToGist(true);
+      renderReceiptTable();
+      renderTaxRefundModalBody();
+      alert(`✅ 已將 ${updatedCount} 筆退稅金額與分攤方式寫入收據並同步雲端！`);
+    }
+
     // 依收據分組購買人品項（網頁清單與產生圖片共用）
     function groupBuyerRowsByReceipt(buyerData) {
       const groups = [];
@@ -3845,10 +4514,19 @@
             store: row.store,
             taxFree: row.taxFree,
             hasCtbc: row.hasCtbc,
+            effectiveRate: row.effectiveRate,
             items: [],
             qty: 0,
             yen: 0,
-            twd: 0
+            twd: 0,
+            twdOnly: 0,
+            refundDeductedYen: 0,
+            refundDeductedTwd: 0,
+            netYen: 0,
+            netTwd: 0,
+            receiptRefundYen: row.receiptRefundYen || 0,
+            receiptRefundMode: row.receiptRefundMode || 'proportional',
+            hasExcludedRefund: !!row.hasExcludedRefund
           };
           groups.push(groupMap[row.receiptId]);
         }
@@ -3857,6 +4535,14 @@
         g.qty += row.qty;
         g.yen += row.lineYen;
         g.twd += row.lineTwd;
+        if (row.isTwdItem) g.twdOnly += row.lineTwd;
+        g.refundDeductedYen += (row.lineRefundYen || 0);
+      });
+
+      groups.forEach(g => {
+        g.refundDeductedTwd = g.refundDeductedYen > 0 ? Math.round(g.refundDeductedYen * g.effectiveRate) : 0;
+        g.netYen = Math.max(0, g.yen - g.refundDeductedYen);
+        g.netTwd = Math.max(0, g.twd - g.refundDeductedTwd);
       });
       return groups;
     }
@@ -3868,7 +4554,30 @@
       const showBuyerTag = buyerFilter === '__any__' || buyerFilter === 'all';
       const groups = groupBuyerRowsByReceipt(buyerData);
 
-      const groupsHtml = groups.map(g => `
+      const headerPrimaryAmt = buyerData.totalYen > 0
+        ? `¥${buyerData.totalYen.toLocaleString()}${buyerData.totalTwdOnly > 0 ? ` + NT$${buyerData.totalTwdOnly.toLocaleString()}` : ''}`
+        : `NT$ ${buyerData.totalTwdOnly.toLocaleString()}`;
+      const footerPrimaryAmt = buyerData.totalYen > 0
+        ? `¥ ${buyerData.totalYen.toLocaleString()}${buyerData.totalTwdOnly > 0 ? ` + NT$${buyerData.totalTwdOnly.toLocaleString()}` : ''}`
+        : `NT$ ${buyerData.totalTwdOnly.toLocaleString()}`;
+
+      const groupsHtml = groups.map(g => {
+        const groupAmtLabel = g.netYen === 0 && g.twdOnly > 0
+          ? `NT$ ${g.netTwd.toLocaleString()}`
+          : `¥${g.netYen.toLocaleString()}${g.twdOnly > 0 ? ` + NT$${g.twdOnly.toLocaleString()}` : ''} <span class="${g.hasCtbc ? 'text-teal-600' : 'text-slate-400'}">（NT$ ${g.netTwd.toLocaleString()}）</span>`;
+        const refundRowHtml = g.refundDeductedYen > 0 ? `
+          <div class="py-2 bg-emerald-50/70 -mx-4 px-4 border-t border-emerald-100 flex items-center justify-between gap-3 text-xs">
+            <div class="text-emerald-800 font-semibold flex flex-wrap items-center gap-1.5">
+              <span>🏷️ 機場退稅折抵</span>
+              <span class="text-[11px] font-normal text-emerald-700">${g.receiptRefundMode === 'tax_item' ? '（折抵此筆消費稅）' : `（整單退 ¥${g.receiptRefundYen.toLocaleString()} 依比例分攤）`}</span>
+            </div>
+            <div class="text-right shrink-0 font-mono">
+              <div class="font-bold text-emerald-700 text-xs">-¥${g.refundDeductedYen.toLocaleString()}</div>
+              <div class="text-[11px] font-semibold text-teal-700">-NT$ ${g.refundDeductedTwd.toLocaleString()}</div>
+            </div>
+          </div>
+        ` : '';
+        return `
         <div>
           <div class="px-4 py-2.5 bg-slate-50 border-y border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div class="flex flex-wrap items-center gap-1.5">
@@ -3876,9 +4585,11 @@
               <span class="font-bold text-slate-800">${escapeHtml(g.store)}</span>
               ${g.taxFree ? '<span class="text-[10px] bg-emerald-50 text-emerald-700 border border-emerald-200 px-1.5 py-0.5 rounded-full font-medium">🏷️ 免稅單</span>' : ''}
               ${g.hasCtbc ? '<span class="text-[10px] bg-teal-50 text-teal-700 border border-teal-200 px-1.5 py-0.5 rounded-full font-medium">🏦 含手續費實付匯率</span>' : ''}
+              ${g.refundDeductedYen > 0 ? `<span class="text-[10px] bg-emerald-100 text-emerald-800 border border-emerald-200 px-1.5 py-0.5 rounded-full font-semibold">已扣退稅 -¥${g.refundDeductedYen.toLocaleString()}</span>` : ''}
+              ${g.hasExcludedRefund ? '<span class="text-[10px] bg-amber-50 text-amber-700 border border-amber-200 px-1.5 py-0.5 rounded-full font-medium">未稅單不重扣</span>' : ''}
             </div>
             <div class="text-[11px] font-mono font-semibold text-slate-600">
-              小計 ${g.qty} 件 · ¥${g.yen.toLocaleString()} <span class="${g.hasCtbc ? 'text-teal-600' : 'text-slate-400'}">（NT$ ${g.twd.toLocaleString()}）</span>
+              小計 ${g.qty} 件 · ${groupAmtLabel}
             </div>
           </div>
           <div class="divide-y divide-dashed divide-slate-100 px-4">
@@ -3889,7 +4600,7 @@
                     <span class="text-slate-400 font-mono text-[11px]">${idx + 1}.</span>
                     <span>${escapeHtml(row.name)}</span>
                     <span class="text-slate-500 font-semibold text-[11px]">× ${row.qty}</span>
-                    ${row.qty > 1 ? `<span class="text-[10px] font-mono text-slate-400">(@¥${row.price.toLocaleString()})</span>` : ''}
+                    ${row.qty > 1 ? `<span class="text-[10px] font-mono text-slate-400">(@${row.isTwdItem ? 'NT$ ' : '¥'}${row.price.toLocaleString()})</span>` : ''}
                     ${showBuyerTag ? `<span class="text-[10px] bg-blue-50 text-blue-700 border border-blue-200 px-1.5 py-0.5 rounded font-medium">👤 ${escapeHtml(row.buyer)}</span>` : ''}
                   </div>
                   ${row.jpName ? `<div class="text-[11px] text-slate-400 font-mono mt-0.5 pl-4 truncate">${escapeHtml(row.jpName)}</div>` : ''}
@@ -3903,9 +4614,14 @@
                 </div>
               </div>
             `).join('')}
+            ${refundRowHtml}
           </div>
         </div>
-      `).join('');
+      `;}).join('');
+
+      const footnoteText = buyerData.totalRefundDeductedYen > 0
+        ? `※ 已扣除機場退稅折抵 ¥${buyerData.totalRefundDeductedYen.toLocaleString()}（約 NT$ ${buyerData.totalRefundDeductedTwd.toLocaleString()}）；藍綠字台幣含信用卡海外手續費；未稅單不重複扣稅`
+        : '※ 藍綠字台幣已含信用卡海外手續費；免稅單單價為收據未稅原價';
 
       return `
         <div class="p-3 sm:p-5 bg-slate-50/70">
@@ -3916,11 +4632,11 @@
                   <span>👤 ${escapeHtml(buyerTitle)} · 代購明細清單</span>
                 </div>
                 <div class="text-xs text-blue-100 mt-0.5">
-                  ${escapeHtml(dateLabel)} · 共 ${buyerData.receiptCount} 筆消費 / ${buyerData.totalQty} 件商品
+                  ${escapeHtml(dateLabel)} · 共 ${buyerData.receiptCount} 筆消費 / ${buyerData.totalQty} 件商品${buyerData.totalRefundDeductedYen > 0 ? ` · 已扣退稅 -¥${buyerData.totalRefundDeductedYen.toLocaleString()}` : ''}
                 </div>
               </div>
               <div class="text-right">
-                <div class="text-lg font-bold font-mono">¥${buyerData.totalYen.toLocaleString()}</div>
+                <div class="text-lg font-bold font-mono">${headerPrimaryAmt}</div>
                 <div class="text-xs text-blue-100 font-mono">實付約 NT$ ${buyerData.totalTwd.toLocaleString()}</div>
               </div>
             </div>
@@ -3932,10 +4648,10 @@
             <div class="bg-blue-50/80 border-t border-blue-100 px-4 py-3.5 sm:px-5 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div class="text-xs font-bold text-slate-800">應付總計（${buyerData.receiptCount} 筆消費 · ${buyerData.totalQty} 件商品）</div>
-                <div class="text-[11px] text-slate-500 mt-0.5">※ 藍綠字台幣已含信用卡海外手續費；免稅單單價為收據未稅原價</div>
+                <div class="text-[11px] text-slate-500 mt-0.5">${footnoteText}</div>
               </div>
               <div class="text-right">
-                <div class="text-lg font-bold font-mono text-rose-600">¥ ${buyerData.totalYen.toLocaleString()}</div>
+                <div class="text-lg font-bold font-mono text-rose-600">${footerPrimaryAmt}</div>
                 <div class="text-sm font-bold font-mono text-blue-800">約 NT$ ${buyerData.totalTwd.toLocaleString()}</div>
               </div>
             </div>
@@ -3944,9 +4660,11 @@
       `;
     }
 
-    // 整理購買人 / 家人分帳明細資料（依時間由遠到近，或保留傳入順序）
+    // 整理購買人 / 家人分帳明細資料（依時間由遠到近，或保留傳入順序，支援自動扣退稅）
     function collectBuyerExportData(buyerFilter, dateFilter, options = {}) {
       const fallbackRate = getExchangeRate();
+      const deductRefund = !!options.deductRefund;
+      const refundMap = deductRefund ? buildTaxRefundReconciliation(false).refundMap : new Map();
       const baseList = options.sourceReceipts
         ? [...options.sourceReceipts]
         : receipts.filter(r => dateFilter === 'all' || (r.time && r.time.startsWith(dateFilter)));
@@ -3957,15 +4675,21 @@
       const rows = [];
       const receiptIdSet = new Set();
       let totalQty = 0;
-      let totalYen = 0;
-      let totalTwd = 0;
+      let totalRawYen = 0;
+      let totalRawTwd = 0;
+      let totalTwdOnly = 0;
+      let totalRefundDeductedYen = 0;
+      let totalRefundDeductedTwd = 0;
       const byBuyer = {};
 
       sortedReceipts.forEach(r => {
         const isTwdReceipt = isTwdOnlyReceipt(r);
         const { hasCtbc, effectiveRate, rateLabel } = getReceiptEffectiveRate(r, fallbackRate);
+        const refundInfo = (!isTwdReceipt && deductRefund) ? refundMap.get(r.id) : null;
+        const allocResult = refundInfo ? allocateTaxRefundToItems(r, refundInfo.refundYen, refundInfo.mode) : null;
 
-        (r.items || []).forEach(item => {
+        let groupRefundYen = 0;
+        (r.items || []).forEach((item, idx) => {
           const itemBuyer = (item.buyer || '').trim();
           const matched = buyerFilter === 'all' || (buyerFilter === '__any__' ? !!itemBuyer : itemBuyer === buyerFilter);
           if (!matched) return;
@@ -3974,21 +4698,26 @@
           const price = Number(item.price) || 0;
           const lineYen = isTwdReceipt ? 0 : qty * price;
           const lineTwd = isTwdReceipt ? Math.round(qty * price) : Math.round(lineYen * effectiveRate);
+          const lineRefundYen = allocResult ? (allocResult.allocations[idx] || 0) : 0;
           const buyerDisplay = itemBuyer || '未標購買人';
 
           receiptIdSet.add(r.id);
           totalQty += qty;
-          totalYen += lineYen;
-          totalTwd += lineTwd;
+          totalRawYen += lineYen;
+          totalRawTwd += lineTwd;
+          if (isTwdReceipt) totalTwdOnly += lineTwd;
+          groupRefundYen += lineRefundYen;
+
           if (!byBuyer[buyerDisplay]) byBuyer[buyerDisplay] = { qty: 0, yen: 0, twd: 0 };
           byBuyer[buyerDisplay].qty += qty;
-          byBuyer[buyerDisplay].yen += lineYen;
-          byBuyer[buyerDisplay].twd += lineTwd;
+          byBuyer[buyerDisplay].yen += Math.max(0, lineYen - lineRefundYen);
+          byBuyer[buyerDisplay].twd += lineTwd - (lineRefundYen > 0 ? Math.round(lineRefundYen * effectiveRate) : 0);
 
           rows.push({
             receiptId: r.id,
             isTwdItem: isTwdReceipt,
             hasCtbc,
+            effectiveRate,
             buyer: buyerDisplay,
             time: (r.time || '').replace('T', ' '),
             store: r.store || '',
@@ -3998,14 +4727,39 @@
             price,
             lineYen,
             lineTwd,
+            lineRefundYen,
+            receiptRefundYen: refundInfo ? refundInfo.refundYen : 0,
+            receiptRefundMode: refundInfo ? refundInfo.mode : 'proportional',
+            hasExcludedRefund: !!(refundInfo && refundInfo.mode === 'exclude' && refundInfo.refundYen > 0),
             rateLabel: isTwdReceipt ? '台幣直記' : rateLabel,
             taxFree: !!r.taxFree,
             note: item.note || ''
           });
         });
+
+        if (groupRefundYen > 0) {
+          totalRefundDeductedYen += groupRefundYen;
+          totalRefundDeductedTwd += Math.round(groupRefundYen * effectiveRate);
+        }
       });
 
-      return { rows, receiptCount: receiptIdSet.size, totalQty, totalYen, totalTwd, byBuyer };
+      const totalYen = Math.max(0, totalRawYen - totalRefundDeductedYen);
+      const totalTwd = Math.max(0, totalRawTwd - totalRefundDeductedTwd);
+
+      return {
+        rows,
+        receiptCount: receiptIdSet.size,
+        totalQty,
+        totalRawYen,
+        totalRawTwd,
+        totalTwdOnly,
+        totalRefundDeductedYen,
+        totalRefundDeductedTwd,
+        totalYen,
+        totalTwd,
+        deductRefund,
+        byBuyer
+      };
     }
 
     function getBuyerExportLabel(buyerFilter) {
@@ -4018,32 +4772,53 @@
     function exportBuyerCSV() {
       const buyerFilter = document.getElementById('exportBuyerSelect')?.value || '__any__';
       const dateFilter = document.getElementById('exportDateFilter')?.value || 'all';
-      const { rows, receiptCount, totalQty, totalYen, totalTwd, byBuyer } = collectBuyerExportData(buyerFilter, dateFilter);
+      const deductRefund = !!document.getElementById('exportDeductTaxRefund')?.checked;
+      const buyerData = collectBuyerExportData(buyerFilter, dateFilter, { deductRefund });
+      const { rows, receiptCount, totalQty, totalYen, totalTwd, byBuyer } = buyerData;
 
       if (rows.length === 0) {
         alert('所選條件下沒有符合的購買人商品明細喔！');
         return;
       }
 
+      const groups = groupBuyerRowsByReceipt(buyerData);
       const escCsv = val => `"${String(val ?? '').replace(/"/g, '""')}"`;
       let csvContent = '\uFEFF';
-      csvContent += '購買人,消費時間,店家名稱,品項名稱(中文),日文原文,數量,單價(JPY),小計(JPY),預估台幣(TWD),匯率依據,免稅註記,品項備註\n';
+      csvContent += '購買人,消費時間,店家名稱,品項名稱(中文),日文原文,數量,單價,小計(JPY),預估台幣(TWD),匯率依據,免稅註記,品項備註\n';
 
-      rows.forEach(row => {
-        csvContent += [
-          escCsv(row.buyer),
-          escCsv(row.time),
-          escCsv(row.store),
-          escCsv(row.name),
-          escCsv(row.jpName),
-          row.qty,
-          row.price,
-          row.lineYen,
-          row.lineTwd,
-          escCsv(row.rateLabel),
-          escCsv(row.taxFree ? '此筆有辦退稅(單價若為未稅請參考收據)' : ''),
-          escCsv(row.note)
-        ].join(',') + '\n';
+      groups.forEach(g => {
+        g.items.forEach(row => {
+          csvContent += [
+            escCsv(row.buyer),
+            escCsv(row.time),
+            escCsv(row.store),
+            escCsv(row.name),
+            escCsv(row.jpName),
+            row.qty,
+            row.price,
+            row.lineYen,
+            row.lineTwd,
+            escCsv(row.rateLabel),
+            escCsv(row.taxFree ? '此筆有辦退稅' : ''),
+            escCsv(row.note)
+          ].join(',') + '\n';
+        });
+        if (g.refundDeductedYen > 0) {
+          csvContent += [
+            escCsv(g.items[0]?.buyer || ''),
+            escCsv(g.time),
+            escCsv(g.store),
+            escCsv('【機場退稅折抵】'),
+            escCsv(g.receiptRefundMode === 'tax_item' ? '折抵此筆消費稅' : `整單退 ¥${g.receiptRefundYen} 依比例分攤`),
+            1,
+            -g.refundDeductedYen,
+            -g.refundDeductedYen,
+            -g.refundDeductedTwd,
+            escCsv(g.items[0]?.rateLabel || ''),
+            escCsv('退稅扣除'),
+            ''
+          ].join(',') + '\n';
+        }
       });
 
       csvContent += '\n';
@@ -4053,7 +4828,7 @@
           csvContent += [escCsv(`${b} 小計`), '', '', escCsv(`${byBuyer[b].qty} 件商品`), '', byBuyer[b].qty, '', byBuyer[b].yen, byBuyer[b].twd, '', '', ''].join(',') + '\n';
         });
       }
-      csvContent += [escCsv('總計'), '', '', escCsv(`共 ${receiptCount} 筆收據 / ${totalQty} 件商品`), '', totalQty, '', totalYen, totalTwd, '', '', ''].join(',') + '\n';
+      csvContent += [escCsv('總計(淨額)'), '', '', escCsv(`共 ${receiptCount} 筆收據 / ${totalQty} 件商品`), '', totalQty, '', totalYen, totalTwd, '', '', ''].join(',') + '\n';
 
       const buyerLabel = getBuyerExportLabel(buyerFilter).replace(/[\\/:*?"<>|]/g, '_');
       const dateSuffix = dateFilter !== 'all' ? dateFilter : new Date().toISOString().slice(0, 10);
@@ -4065,7 +4840,9 @@
     async function copyBuyerTextSummary() {
       const buyerFilter = document.getElementById('exportBuyerSelect')?.value || '__any__';
       const dateFilter = document.getElementById('exportDateFilter')?.value || 'all';
-      const { rows, receiptCount, totalQty, totalYen, totalTwd } = collectBuyerExportData(buyerFilter, dateFilter);
+      const deductRefund = !!document.getElementById('exportDeductTaxRefund')?.checked;
+      const buyerData = collectBuyerExportData(buyerFilter, dateFilter, { deductRefund });
+      const { rows, receiptCount, totalQty, totalYen, totalTwd, totalTwdOnly, totalRefundDeductedYen } = buyerData;
 
       if (rows.length === 0) {
         alert('所選條件下沒有符合的購買人商品明細喔！');
@@ -4074,28 +4851,36 @@
 
       const buyerLabel = getBuyerExportLabel(buyerFilter);
       const dateLabel = dateFilter === 'all' ? '全部日期' : dateFilter;
+      const totalAmtLabel = totalYen > 0
+        ? `¥${totalYen.toLocaleString()}${totalTwdOnly > 0 ? ` + NT$${totalTwdOnly.toLocaleString()}` : ''}`
+        : `NT$ ${totalTwdOnly.toLocaleString()}`;
       const lines = [
         `📋 【${buyerLabel}】日本代購分帳明細（${dateLabel}）`,
-        `合計：共 ${receiptCount} 筆收據 / ${totalQty} 件商品｜¥${totalYen.toLocaleString()}（約 NT$ ${totalTwd.toLocaleString()}）`,
+        `合計：共 ${receiptCount} 筆收據 / ${totalQty} 件商品｜${totalAmtLabel}（實付約 NT$ ${totalTwd.toLocaleString()}）${totalRefundDeductedYen > 0 ? ` [已扣退稅 -¥${totalRefundDeductedYen.toLocaleString()}]` : ''}`,
         '--------------------'
       ];
 
-      let lastHeader = '';
-      rows.forEach(row => {
-        const header = `📅 ${row.time}｜${row.store}${row.taxFree ? '（退稅單，品項價若為未稅請留意稅金）' : ''}`;
-        if (header !== lastHeader) {
-          lines.push('', header);
-          lastHeader = header;
+      const groups = groupBuyerRowsByReceipt(buyerData);
+      groups.forEach(g => {
+        const tagStr = g.hasExcludedRefund ? '（品項已為未稅價，不重扣退稅）' : '';
+        lines.push('', `📅 ${g.time}｜${g.store}${tagStr}`);
+        g.items.forEach(row => {
+          const prefix = (buyerFilter === '__any__' || buyerFilter === 'all') ? `[${row.buyer}] ` : '';
+          const noteStr = row.note ? `（${row.note}）` : '';
+          const priceStr = row.isTwdItem
+            ? `NT$ ${row.lineTwd.toLocaleString()}`
+            : `¥${row.lineYen.toLocaleString()}（約 NT$ ${row.lineTwd.toLocaleString()}）`;
+          lines.push(`・${prefix}${row.name} × ${row.qty}：${priceStr}${noteStr}`);
+        });
+        if (g.refundDeductedYen > 0) {
+          lines.push(`  🏷️ 機場退稅折抵：-¥${g.refundDeductedYen.toLocaleString()}（約 -NT$ ${g.refundDeductedTwd.toLocaleString()}）`);
         }
-        const prefix = (buyerFilter === '__any__' || buyerFilter === 'all') ? `[${row.buyer}] ` : '';
-        const noteStr = row.note ? `（${row.note}）` : '';
-        lines.push(`・${prefix}${row.name} × ${row.qty}：¥${row.lineYen.toLocaleString()}（約 NT$ ${row.lineTwd.toLocaleString()}）${noteStr}`);
       });
 
       const text = lines.join('\n');
       try {
         await navigator.clipboard.writeText(text);
-        alert(`✅ 已複製「${buyerLabel}」共 ${totalQty} 件商品明細（¥${totalYen.toLocaleString()} / 約 NT$ ${totalTwd.toLocaleString()}），可直接貼到 LINE 給家人看！`);
+        alert(`✅ 已複製「${buyerLabel}」共 ${totalQty} 件商品明細（實付約 NT$ ${totalTwd.toLocaleString()}），可直接貼到 LINE 給家人看！`);
       } catch (err) {
         window.prompt('請按 Ctrl+C 複製以下明細給家人：', text);
       }
@@ -4144,7 +4929,8 @@
       if (source === 'modal') {
         buyerFilter = document.getElementById('exportBuyerSelect')?.value || '__any__';
         dateFilter = document.getElementById('exportDateFilter')?.value || 'all';
-        buyerData = collectBuyerExportData(buyerFilter, dateFilter);
+        const deductModal = !!document.getElementById('exportDeductTaxRefund')?.checked;
+        buyerData = collectBuyerExportData(buyerFilter, dateFilter, { deductRefund: deductModal });
         closeExportModal();
       } else {
         const current = getFilteredSortedReceipts();
@@ -4152,7 +4938,8 @@
         dateFilter = current.filterDate;
         buyerData = collectBuyerExportData(buyerFilter, dateFilter, {
           sourceReceipts: current.filtered,
-          preserveOrder: true
+          preserveOrder: true,
+          deductRefund: deductBuyerTaxRefund
         });
       }
 
@@ -4180,19 +4967,19 @@
       const RIGHT_PAD = 24;
       const TEXT_MAX_W = CARD_W - LEFT_PAD - RIGHT_PAD - 150;
       const HEADER_H = 92;
-      const FOOTER_H = 78;
+      const FOOTER_H = 82;
 
       const measureCanvas = document.createElement('canvas');
       const mctx = measureCanvas.getContext('2d');
 
       const layoutGroups = groups.map(g => {
         mctx.font = `700 13px ${fontSans}`;
-        const storeLabel = `${g.time}  ${g.store}${g.taxFree ? '  [免稅單]' : ''}${g.hasCtbc ? '  [含手續費匯率]' : ''}`;
-        const storeLines = wrapCanvasText(mctx, storeLabel, CARD_W - LEFT_PAD - RIGHT_PAD - 210);
+        const storeLabel = `${g.time}  ${g.store}${g.taxFree ? '  [免稅單]' : ''}${g.hasCtbc ? '  [含手續費匯率]' : ''}${g.hasExcludedRefund ? '  [未稅單不重扣]' : ''}`;
+        const storeLines = wrapCanvasText(mctx, storeLabel, CARD_W - LEFT_PAD - RIGHT_PAD - 230);
         const groupHeaderH = Math.max(44, 16 + storeLines.length * 18);
 
         const itemLayouts = g.items.map((row, idx) => {
-          const titleText = `${idx + 1}. ${row.name} × ${row.qty}${row.qty > 1 ? ` (@¥${row.price.toLocaleString()})` : ''}${showBuyerTag ? ` [${row.buyer}]` : ''}`;
+          const titleText = `${idx + 1}. ${row.name} × ${row.qty}${row.qty > 1 ? ` (@${row.isTwdItem ? 'NT$ ' : '¥'}${row.price.toLocaleString()})` : ''}${showBuyerTag ? ` [${row.buyer}]` : ''}`;
           mctx.font = `600 14px ${fontSans}`;
           const titleLines = wrapCanvasText(mctx, titleText, TEXT_MAX_W);
 
@@ -4207,8 +4994,9 @@
           return { row, titleLines, jpLines, noteLines, rowH };
         });
 
-        const itemsTotalH = itemLayouts.reduce((sum, it) => sum + it.rowH, 0);
-        return { g, storeLines, groupHeaderH, itemLayouts, totalH: groupHeaderH + itemsTotalH };
+        const refundRowH = g.refundDeductedYen > 0 ? 44 : 0;
+        const itemsTotalH = itemLayouts.reduce((sum, it) => sum + it.rowH, 0) + refundRowH;
+        return { g, storeLines, groupHeaderH, itemLayouts, refundRowH, totalH: groupHeaderH + itemsTotalH };
       });
 
       const CARD_H = HEADER_H + layoutGroups.reduce((s, lg) => s + lg.totalH, 0) + FOOTER_H;
@@ -4236,6 +5024,10 @@
       ctx.fillStyle = grad;
       ctx.fillRect(OUTER_PAD, OUTER_PAD, CARD_W, HEADER_H);
 
+      const headerPrimaryAmt = buyerData.totalYen > 0
+        ? `¥${buyerData.totalYen.toLocaleString()}${buyerData.totalTwdOnly > 0 ? ` + NT$${buyerData.totalTwdOnly.toLocaleString()}` : ''}`
+        : `NT$ ${buyerData.totalTwdOnly.toLocaleString()}`;
+
       ctx.textBaseline = 'top';
       ctx.fillStyle = '#FFFFFF';
       ctx.font = `700 20px ${fontSans}`;
@@ -4243,21 +5035,21 @@
 
       ctx.fillStyle = '#DBEAFE';
       ctx.font = `500 13px ${fontSans}`;
-      ctx.fillText(`${dateLabel} · 共 ${buyerData.receiptCount} 筆消費 / ${buyerData.totalQty} 件商品`, OUTER_PAD + LEFT_PAD, OUTER_PAD + 50);
+      ctx.fillText(`${dateLabel} · 共 ${buyerData.receiptCount} 筆消費 / ${buyerData.totalQty} 件商品${buyerData.totalRefundDeductedYen > 0 ? ` · 已扣退稅 -¥${buyerData.totalRefundDeductedYen.toLocaleString()}` : ''}`, OUTER_PAD + LEFT_PAD, OUTER_PAD + 50);
 
       ctx.textAlign = 'right';
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = `700 22px ${fontMono}`;
-      ctx.fillText(`¥${buyerData.totalYen.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, OUTER_PAD + 19);
+      ctx.font = `700 20px ${fontMono}`;
+      ctx.fillText(headerPrimaryAmt, OUTER_PAD + CARD_W - RIGHT_PAD, OUTER_PAD + 20);
 
       ctx.fillStyle = '#DBEAFE';
       ctx.font = `600 13px ${fontMono}`;
-      ctx.fillText(`實付約 NT$ ${buyerData.totalTwd.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, OUTER_PAD + 49);
+      ctx.fillText(`實付約 NT$ ${buyerData.totalTwd.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, OUTER_PAD + 50);
       ctx.textAlign = 'left';
 
       let curY = OUTER_PAD + HEADER_H;
       layoutGroups.forEach(lg => {
-        const { g, storeLines, groupHeaderH, itemLayouts } = lg;
+        const { g, storeLines, groupHeaderH, itemLayouts, refundRowH } = lg;
         ctx.fillStyle = '#F8FAFC';
         ctx.fillRect(OUTER_PAD, curY, CARD_W, groupHeaderH);
         ctx.strokeStyle = '#E2E8F0';
@@ -4275,10 +5067,13 @@
           ctx.fillText(line, OUTER_PAD + LEFT_PAD, curY + 12 + i * 18);
         });
 
+        const groupSubtotalLabel = g.netYen === 0 && g.twdOnly > 0
+          ? `小計 ${g.qty}件 · NT$ ${g.netTwd.toLocaleString()}`
+          : `小計 ${g.qty}件 · ¥${g.netYen.toLocaleString()} (NT$ ${g.netTwd.toLocaleString()})`;
         ctx.textAlign = 'right';
         ctx.fillStyle = '#475569';
         ctx.font = `600 12px ${fontMono}`;
-        ctx.fillText(`小計 ${g.qty}件 · ¥${g.yen.toLocaleString()} (NT$ ${g.twd.toLocaleString()})`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 14);
+        ctx.fillText(groupSubtotalLabel, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 14);
         ctx.textAlign = 'left';
 
         curY += groupHeaderH;
@@ -4342,6 +5137,34 @@
             ctx.restore();
           }
         });
+
+        if (refundRowH > 0) {
+          ctx.fillStyle = '#ECFDF5';
+          ctx.fillRect(OUTER_PAD, curY, CARD_W, refundRowH);
+          ctx.strokeStyle = '#D1FAE5';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(OUTER_PAD, curY);
+          ctx.lineTo(OUTER_PAD + CARD_W, curY);
+          ctx.stroke();
+
+          ctx.fillStyle = '#065F46';
+          ctx.font = `600 12px ${fontSans}`;
+          const refLabel = g.receiptRefundMode === 'tax_item'
+            ? '🏷️ 機場退稅折抵（折抵此筆消費稅）'
+            : `🏷️ 機場退稅折抵（整單退 ¥${g.receiptRefundYen.toLocaleString()} 依比例分攤）`;
+          ctx.fillText(refLabel, OUTER_PAD + LEFT_PAD, curY + 14);
+
+          ctx.textAlign = 'right';
+          ctx.fillStyle = '#047857';
+          ctx.font = `700 13px ${fontMono}`;
+          ctx.fillText(`-¥${g.refundDeductedYen.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 7);
+          ctx.fillStyle = '#0F766E';
+          ctx.font = `600 11px ${fontMono}`;
+          ctx.fillText(`-NT$ ${g.refundDeductedTwd.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 24);
+          ctx.textAlign = 'left';
+          curY += refundRowH;
+        }
       });
 
       // 底部合計區
@@ -4360,16 +5183,22 @@
 
       ctx.fillStyle = '#64748B';
       ctx.font = `400 11px ${fontSans}`;
-      ctx.fillText('※ 藍綠字台幣已含信用卡海外手續費；免稅單單價為收據未稅原價', OUTER_PAD + LEFT_PAD, curY + 42);
+      const canvasFootnote = buyerData.totalRefundDeductedYen > 0
+        ? `※ 已扣機場退稅 ¥${buyerData.totalRefundDeductedYen.toLocaleString()}（約 NT$ ${buyerData.totalRefundDeductedTwd.toLocaleString()}）；未稅單不重扣`
+        : '※ 藍綠字台幣已含信用卡海外手續費；免稅單單價為收據未稅原價';
+      ctx.fillText(canvasFootnote, OUTER_PAD + LEFT_PAD, curY + 44);
 
+      const footerPrimaryAmt = buyerData.totalYen > 0
+        ? `¥ ${buyerData.totalYen.toLocaleString()}${buyerData.totalTwdOnly > 0 ? ` + NT$${buyerData.totalTwdOnly.toLocaleString()}` : ''}`
+        : `NT$ ${buyerData.totalTwdOnly.toLocaleString()}`;
       ctx.textAlign = 'right';
       ctx.fillStyle = '#E11D48';
-      ctx.font = `700 20px ${fontMono}`;
-      ctx.fillText(`¥ ${buyerData.totalYen.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 14);
+      ctx.font = `700 19px ${fontMono}`;
+      ctx.fillText(footerPrimaryAmt, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 14);
 
       ctx.fillStyle = '#1E40AF';
       ctx.font = `700 15px ${fontMono}`;
-      ctx.fillText(`約 NT$ ${buyerData.totalTwd.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 42);
+      ctx.fillText(`約 NT$ ${buyerData.totalTwd.toLocaleString()}`, OUTER_PAD + CARD_W - RIGHT_PAD, curY + 44);
       ctx.textAlign = 'left';
 
       ctx.restore();
