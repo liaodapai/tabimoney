@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v42</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v43</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -300,6 +300,7 @@
                 <option value="自己">
                 <option value="老婆">
                 <option value="共同">
+                <option value="老爸老媽">
                 <option value="家人">
                 <option value="朋友代買">
               </datalist>
@@ -2188,7 +2189,7 @@
         <div class="grid grid-cols-2 gap-1.5">
           <div class="flex items-center gap-1">
             <span class="text-[10px] text-slate-400 shrink-0">👤</span>
-            <input type="text" list="buyerOptions" placeholder="購買人 (選填)" value="${escapeHtml(buyer)}" class="item-buyer w-full text-[11px] px-2 py-1 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-400 text-slate-700">
+            <input type="text" list="buyerOptions" placeholder="購買人 (選填)" value="${escapeHtml(buyer)}" onchange="updateBuyerOptionsDatalist()" class="item-buyer w-full text-[11px] px-2 py-1 bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-400 text-slate-700">
           </div>
           <div class="flex items-center gap-1">
             <span class="text-[10px] text-slate-400 shrink-0">📝</span>
@@ -2657,6 +2658,20 @@
       return { buyerMap, buyers, anyBuyerReceipts };
     }
 
+    const DEFAULT_BUYER_PRESETS = ['自己', '老婆', '共同', '老爸老媽', '家人', '朋友代買'];
+
+    // 自動把已輸入過的購買人與預設常用選項同步進表單下拉提示 (#buyerOptions)
+    function updateBuyerOptionsDatalist(usedBuyers = null) {
+      const dl = document.getElementById('buyerOptions');
+      if (!dl) return;
+      const used = Array.isArray(usedBuyers) ? usedBuyers : getBuyerSummaryMap().buyers;
+      const inForm = Array.from(document.querySelectorAll('.item-buyer'))
+        .map(el => (el.value || '').trim())
+        .filter(Boolean);
+      const merged = Array.from(new Set([...used, ...inForm, ...DEFAULT_BUYER_PRESETS]));
+      dl.innerHTML = merged.map(b => `<option value="${escapeHtml(b)}">`).join('');
+    }
+
     // 更新購買人篩選下拉選單
     function updateBuyerFilterOptions() {
       const select = document.getElementById('filterBuyer');
@@ -2664,6 +2679,7 @@
       const currentVal = select.value;
 
       const { buyerMap, buyers, anyBuyerReceipts } = getBuyerSummaryMap();
+      updateBuyerOptionsDatalist(buyers);
       select.innerHTML = `<option value="all">👤 所有購買人</option>` +
         (anyBuyerReceipts > 0 ? `<option value="__any__">🛍️ 有標購買人 / 代購 (${anyBuyerReceipts}筆)</option>` : '') +
         buyers.map(b => `<option value="${escapeHtml(b)}">👤 ${escapeHtml(b)} (${buyerMap[b].count}件 · ¥${buyerMap[b].yen.toLocaleString()})</option>`).join('');
