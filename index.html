@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v47</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v48</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -452,6 +452,10 @@
                 <option value="taxfree">🏷️ 僅看退稅</option>
                 <option value="ctbc_matched">🏦 已對中信金額</option>
                 <option value="ctbc_unmatched">⏳ 尚未對中信</option>
+              </select>
+
+              <select id="filterPayment" onchange="renderReceiptTable()" class="text-xs px-2.5 py-1.5 border border-teal-200 bg-teal-50/40 text-teal-800 font-medium rounded-lg focus:outline-none focus:ring-1 focus:ring-teal-500">
+                <option value="all">💳 所有付款方式</option>
               </select>
 
               <select id="filterBuyer" onchange="renderReceiptTable()" class="text-xs px-2.5 py-1.5 border border-blue-200 bg-blue-50/50 text-blue-800 font-medium rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500">
@@ -2929,12 +2933,70 @@
       }
     }
 
+    function getPaymentIcon(payment) {
+      const p = (payment || '').trim();
+      if (p === '現金') return '💵';
+      if (/suica|pasmo|icoca/i.test(p)) return '🐧';
+      if (/line\s*pay/i.test(p)) return '💚';
+      if (/paypay/i.test(p)) return '📱';
+      if (/信用/.test(p)) return '💳';
+      return '💰';
+    }
+
+    function updatePaymentFilterOptions() {
+      const select = document.getElementById('filterPayment');
+      if (!select) return;
+      const currentVal = select.value;
+
+      const payMap = {};
+      const suicaAll = { count: 0, yen: 0, twdOnly: 0 };
+      const suicaNames = new Set();
+
+      receipts.forEach(r => {
+        const pay = (r.payment || '未設定').trim() || '未設定';
+        if (!payMap[pay]) payMap[pay] = { count: 0, yen: 0, twdOnly: 0 };
+        const yenDelta = r.isRefundIncome ? -(r.totalYen || 0) : (r.totalYen || 0);
+        const twdDelta = getTwdOnlyAmount(r);
+        payMap[pay].count += 1;
+        payMap[pay].yen += yenDelta;
+        payMap[pay].twdOnly += twdDelta;
+        if (/suica|pasmo|icoca/i.test(pay)) {
+          suicaNames.add(pay);
+          suicaAll.count += 1;
+          suicaAll.yen += yenDelta;
+          suicaAll.twdOnly += twdDelta;
+        }
+      });
+
+      const formatAmt = (info) => (info.yen === 0 && info.twdOnly > 0)
+        ? `NT$ ${info.twdOnly.toLocaleString()}`
+        : (info.twdOnly > 0 ? `¥${info.yen.toLocaleString()} + NT$ ${info.twdOnly.toLocaleString()}` : `¥${info.yen.toLocaleString()}`);
+
+      const sortedPayments = Object.keys(payMap).sort((a, b) => payMap[b].count - payMap[a].count);
+      const suicaOpt = suicaNames.size > 1
+        ? `<option value="__suica_all__">🐧 所有交通卡 SUICA (${suicaAll.count}筆 · ${formatAmt(suicaAll)})</option>`
+        : '';
+
+      select.innerHTML = `<option value="all">💳 所有付款方式 (${receipts.length}筆)</option>` +
+        sortedPayments.map(p => `<option value="${escapeHtml(p)}">${getPaymentIcon(p)} ${escapeHtml(p)} (${payMap[p].count}筆 · ${formatAmt(payMap[p])})</option>`).join('') +
+        suicaOpt;
+
+      if (currentVal === '__suica_all__' && suicaNames.size > 1) {
+        select.value = '__suica_all__';
+      } else if (sortedPayments.includes(currentVal)) {
+        select.value = currentVal;
+      } else {
+        select.value = 'all';
+      }
+    }
+
     // 依目前篩選列條件取得排序後的收據列表（列表渲染與截圖産出共用）
     function getFilteredSortedReceipts() {
       const search = document.getElementById('searchInput').value.trim().toLowerCase();
       const filterCat = document.getElementById('filterCategory').value;
       const filterDate = document.getElementById('filterDate')?.value || 'all';
       const filterStatus = document.getElementById('filterStatus')?.value || 'all';
+      const filterPayment = document.getElementById('filterPayment')?.value || 'all';
       const filterBuyer = document.getElementById('filterBuyer')?.value || 'all';
       const sortOrder = document.getElementById('sortOrder')?.value || 'time_desc';
 
@@ -2947,11 +3009,15 @@
           (filterStatus === 'taxfree' && !!r.taxFree) ||
           (filterStatus === 'ctbc_matched' && !!r.ctbcAmountTwd) ||
           (filterStatus === 'ctbc_unmatched' && !r.ctbcAmountTwd);
+        const payVal = (r.payment || '未設定').trim() || '未設定';
+        const matchPayment = filterPayment === 'all' ||
+          (filterPayment === '__suica_all__' ? /suica|pasmo|icoca/i.test(payVal) : payVal === filterPayment);
         const matchBuyer = filterBuyer === 'all' ||
           (filterBuyer === '__any__' && (r.items || []).some(i => i.buyer && i.buyer.trim())) ||
           (r.items || []).some(i => (i.buyer || '').trim() === filterBuyer);
         const matchSearch = !search ||
           r.store.toLowerCase().includes(search) ||
+          (r.payment && r.payment.toLowerCase().includes(search)) ||
           (r.notes && r.notes.toLowerCase().includes(search)) ||
           (r.items && r.items.some(i =>
             i.name.toLowerCase().includes(search) ||
@@ -2959,7 +3025,7 @@
             (i.buyer && i.buyer.toLowerCase().includes(search)) ||
             (i.note && i.note.toLowerCase().includes(search))
           ));
-        return matchDate && matchCat && matchStatus && matchBuyer && matchSearch;
+        return matchDate && matchCat && matchStatus && matchPayment && matchBuyer && matchSearch;
       });
 
       filtered.sort((a, b) => {
@@ -2975,6 +3041,7 @@
     // 渲染收據列表卡片
     function renderReceiptTable() {
       updateDateFilterOptions();
+      updatePaymentFilterOptions();
       updateBuyerFilterOptions();
       const container = document.getElementById('receiptsList');
       const emptyState = document.getElementById('emptyState');
