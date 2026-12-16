@@ -53,7 +53,7 @@
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v49</span></h1>
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v50</span></h1>
             <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
@@ -149,43 +149,47 @@
     <!-- 主要操作區：左右兩欄 -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
       
-      <!-- 左欄：拍照上傳收據 / 解析確認表單 (佔 5 欄，桌面版隨捲動固定貼齊左側) -->
-      <div id="leftEditorColumn" class="lg:col-span-5 space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100vh-5.75rem)] lg:overflow-y-auto lg:pr-1">
+      <!-- 左欄：拍照上傳收據 / 解析確認表單 (佔 5 欄，桌面版固定免滾動整欄) -->
+      <div id="leftEditorColumn" class="lg:col-span-5 space-y-2.5 lg:sticky lg:top-20">
         
         <!-- 上傳收據卡片 -->
-        <div id="uploadReceiptCard" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 sm:p-5">
+        <div id="uploadReceiptCard" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3 sm:p-3.5">
           <div class="flex items-center justify-between gap-2">
-            <h2 class="font-bold text-slate-900 flex items-center gap-2 text-sm sm:text-base">
-              <i data-lucide="camera" class="w-5 h-5 text-rose-600"></i>
+            <h2 class="font-bold text-slate-900 flex items-center gap-1.5 text-xs sm:text-sm">
+              <i data-lucide="camera" class="w-4 h-4 text-rose-600"></i>
               收據拍照上傳 / 解析
             </h2>
-            <div class="flex items-center gap-2 shrink-0">
-              <span id="uploadCardHint" class="text-xs text-slate-400 hidden sm:inline">支援手機拍照與相簿</span>
-              <button type="button" id="btnToggleUploadCard" onclick="toggleUploadCardCollapsed()" class="text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-1 rounded-lg font-medium transition">收合</button>
+            <div class="flex items-center gap-1.5 shrink-0 text-[11px]">
+              <button type="button" onclick="loadSampleReceipt('convenience')" class="px-1.5 py-0.5 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 rounded text-slate-500 transition">7-11</button>
+              <button type="button" onclick="loadSampleReceipt('matsuya')" class="px-1.5 py-0.5 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 rounded text-slate-500 transition">松屋</button>
+              <button type="button" onclick="loadSampleReceipt('donki')" class="px-1.5 py-0.5 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 rounded text-slate-500 transition">唐吉</button>
+              <button type="button" id="btnToggleUploadCard" onclick="toggleUploadCardCollapsed()" class="bg-slate-100 hover:bg-slate-200 text-slate-600 px-2 py-0.5 rounded-md font-medium transition">收合</button>
             </div>
           </div>
 
-          <div id="uploadCardBody" class="mt-3">
+          <div id="uploadCardBody" class="mt-2">
           <!-- 拖放與點擊區域 (支援長收據多張分段拍攝) -->
-          <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-rose-400 hover:bg-rose-50/40 rounded-xl p-4 text-center cursor-pointer transition flex flex-col items-center justify-center relative min-h-[160px] bg-slate-50">
+          <div id="dropZone" class="border-2 border-dashed border-slate-300 hover:border-rose-400 hover:bg-rose-50/40 rounded-xl px-3 py-2.5 text-center cursor-pointer transition flex flex-col items-center justify-center relative min-h-[58px] bg-slate-50">
             <input type="file" id="receiptFileInput" accept="image/*" multiple class="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10">
             
-            <div id="uploadPrompt" class="flex flex-col items-center space-y-2 pointer-events-none">
-              <div class="w-12 h-12 rounded-full bg-white shadow-sm flex items-center justify-center text-rose-500 border border-slate-200">
-                <i data-lucide="image-plus" class="w-6 h-6"></i>
+            <div id="uploadPrompt" class="flex items-center gap-2.5 pointer-events-none text-left">
+              <div class="w-8 h-8 rounded-full bg-white shadow-sm flex items-center justify-center text-rose-500 border border-slate-200 shrink-0">
+                <i data-lucide="image-plus" class="w-4 h-4"></i>
               </div>
-              <p class="text-sm font-semibold text-slate-700">點擊拍照或選取多張收據照片</p>
-              <p class="text-xs text-slate-400">超長收據可分 2～4 段拍，AI 會自動合併不重複！</p>
+              <div>
+                <p class="text-xs font-semibold text-slate-700">點擊拍照或選取多張收據照片</p>
+                <p class="text-[11px] text-slate-400">超長收據可分 2～4 段拍，AI 自動合併不重複</p>
+              </div>
             </div>
 
             <!-- 多張分段預覽容器 (初始隱藏) -->
             <div id="imagePreviewContainer" class="hidden w-full relative z-20 space-y-2">
               <div id="imageThumbnailsGrid" class="grid grid-cols-2 sm:grid-cols-3 gap-2"></div>
               <div class="flex items-center justify-between pt-1">
-                <button type="button" onclick="document.getElementById('receiptFileInput').click(); event.stopPropagation();" class="px-2.5 py-1.5 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1 shadow-xs transition">
+                <button type="button" onclick="document.getElementById('receiptFileInput').click(); event.stopPropagation();" class="px-2.5 py-1 bg-white hover:bg-rose-50 text-rose-600 border border-rose-200 rounded-lg text-xs font-semibold flex items-center gap-1 shadow-xs transition">
                   <i data-lucide="plus" class="w-3.5 h-3.5"></i> 加拍 / 補傳下一段
                 </button>
-                <button type="button" onclick="clearImagePreview(event)" class="px-2.5 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-medium transition">
+                <button type="button" onclick="clearImagePreview(event)" class="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg text-xs font-medium transition">
                   全部清空
                 </button>
               </div>
@@ -193,7 +197,7 @@
           </div>
 
           <!-- AI 辨識操作按鈕 -->
-          <div id="aiActionContainer" class="hidden mt-3 p-3 bg-rose-50/70 border border-rose-200 rounded-xl flex items-center justify-between">
+          <div id="aiActionContainer" class="hidden mt-2 p-2.5 bg-rose-50/70 border border-rose-200 rounded-xl flex items-center justify-between">
             <div>
               <span class="text-xs font-bold text-slate-800 flex items-center gap-1">
                 <i data-lucide="sparkles" class="w-3.5 h-3.5 text-rose-500"></i> AI 辨識已就緒
@@ -205,69 +209,59 @@
               <span id="ocrBtnText">開始 AI 辨識</span>
             </button>
           </div>
-
-          <!-- 快速樣本按鈕（供立即體驗） -->
-          <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-            <span>沒手邊收據？試試範例：</span>
-            <div class="flex gap-1.5">
-              <button onclick="loadSampleReceipt('convenience')" class="px-2 py-1 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 rounded text-slate-600 transition">7-Eleven</button>
-              <button onclick="loadSampleReceipt('matsuya')" class="px-2 py-1 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 rounded text-slate-600 transition">松屋丼飯</button>
-              <button onclick="loadSampleReceipt('donki')" class="px-2 py-1 bg-slate-100 hover:bg-rose-50 hover:text-rose-600 rounded text-slate-600 transition">唐吉訶德</button>
-            </div>
-          </div>
           </div>
         </div>
 
         <!-- 收據整理編輯表單 -->
-        <div id="receiptEditorCard" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 transition-all">
-          <div class="flex items-center justify-between mb-4 gap-2">
-            <h3 class="font-bold text-slate-900 flex items-center gap-2 text-sm">
+        <div id="receiptEditorCard" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-3.5 sm:p-4 transition-all">
+          <div class="flex items-center justify-between mb-2.5 gap-2">
+            <h3 class="font-bold text-slate-900 flex items-center gap-1.5 text-sm">
               <i data-lucide="edit-3" class="w-4 h-4 text-rose-500"></i>
               確認收據明細與金額
             </h3>
             <div class="flex items-center gap-1.5">
               <button type="button" id="btnCancelEdit" onclick="cancelReceiptEdit()" class="hidden text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-700 px-2 py-0.5 rounded-md font-medium transition">✖ 取消編輯</button>
-              <span id="formStatusBadge" class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-medium">新收據</span>
+              <span id="formStatusBadge" class="text-[11px] bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-medium">新收據</span>
             </div>
           </div>
 
-          <form id="receiptForm" novalidate onsubmit="handleSaveReceipt(event)" class="space-y-4">
+          <form id="receiptForm" novalidate onsubmit="handleSaveReceipt(event)" class="space-y-2.5">
             <input type="hidden" id="editReceiptId" value="">
             <input type="hidden" id="receiptImageData" value="">
             <input type="hidden" id="isRefundIncome" value="false">
             <input type="hidden" id="receiptCurrency" value="JPY">
 
-            <!-- 支出 / 退稅返金(+) 切換 -->
-            <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
-              <button type="button" id="btnTypeExpense" onclick="setRecordType(false)" class="py-1.5 px-3 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-xs transition">
-                ➖ 一般消費支出
-              </button>
-              <button type="button" id="btnTypeRefund" onclick="setRecordType(true)" class="py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-emerald-700 transition">
-                ➕ 退稅領回 / 返金 (+)
-              </button>
+            <!-- 支出/退稅 + 幣別 並排精簡切換列 -->
+            <div class="grid grid-cols-2 gap-2">
+              <div class="grid grid-cols-2 gap-1 p-0.5 bg-slate-100 rounded-xl">
+                <button type="button" id="btnTypeExpense" onclick="setRecordType(false)" class="py-1 px-1.5 rounded-lg text-[11px] font-bold bg-white text-rose-600 shadow-xs transition whitespace-nowrap">
+                  ➖ 一般支出
+                </button>
+                <button type="button" id="btnTypeRefund" onclick="setRecordType(true)" class="py-1 px-1.5 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-emerald-700 transition whitespace-nowrap">
+                  ➕ 退稅返金
+                </button>
+              </div>
+              <div class="grid grid-cols-2 gap-1 p-0.5 bg-slate-100 rounded-xl">
+                <button type="button" id="btnCurrJpy" onclick="setReceiptCurrency('JPY')" class="py-1 px-1.5 rounded-lg text-[11px] font-bold bg-white text-rose-600 shadow-xs transition whitespace-nowrap">
+                  🇯🇵 日幣 ¥
+                </button>
+                <button type="button" id="btnCurrTwd" onclick="setReceiptCurrency('TWD')" class="py-1 px-1.5 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-teal-700 transition whitespace-nowrap">
+                  🇹🇼 台幣 NT$
+                </button>
+              </div>
             </div>
 
-            <!-- 幣別切換：日幣 / 台幣 -->
-            <div class="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-xl">
-              <button type="button" id="btnCurrJpy" onclick="setReceiptCurrency('JPY')" class="py-1.5 px-3 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-xs transition">
-                🇯🇵 日幣記帳 (JPY ¥)
-              </button>
-              <button type="button" id="btnCurrTwd" onclick="setReceiptCurrency('TWD')" class="py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-teal-700 transition">
-                🇹🇼 台幣記帳 (TWD NT$)
-              </button>
-            </div>
-
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-2 gap-2.5">
               <div class="col-span-2 sm:col-span-1">
-                <label class="block text-xs font-semibold text-slate-700 mb-1">店家名稱 (店舗名) *</label>
+                <label class="block text-[11px] font-semibold text-slate-700 mb-0.5">店家名稱 (店舗名) *</label>
                 <div class="relative">
-                  <input type="text" id="storeName" required placeholder="例：セブン-イレブン 淺草雷門店" class="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                  <input type="text" id="storeName" required placeholder="例：セブン-イレブン 淺草雷門店" class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none">
                 </div>
               </div>
 
               <div class="col-span-2 sm:col-span-1">
-                <label class="block text-xs font-semibold text-slate-700 mb-1">消費分類 *</label>
-                <select id="category" class="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none bg-white">
+                <label class="block text-[11px] font-semibold text-slate-700 mb-0.5">消費分類 *</label>
+                <select id="category" class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none bg-white">
                   <option value="便利商店">🏪 便利商店 (コンビニ)</option>
                   <option value="美食餐飲">🍜 美食餐飲 (グルメ・外食)</option>
                   <option value="藥妝購物">💄 藥妝購物 (ドラッグストア)</option>
@@ -281,15 +275,15 @@
               </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-2 gap-2.5">
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">消費日期與時間 *</label>
-                <input type="datetime-local" id="receiptTime" required class="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                <label class="block text-[11px] font-semibold text-slate-700 mb-0.5">消費日期與時間 *</label>
+                <input type="datetime-local" id="receiptTime" required class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none">
               </div>
 
               <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">支付方式</label>
-                <select id="paymentMethod" class="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none bg-white">
+                <label class="block text-[11px] font-semibold text-slate-700 mb-0.5">支付方式</label>
+                <select id="paymentMethod" class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none bg-white">
                   <option value="信用卡">💳 信用卡 / Apple Pay</option>
                   <option value="LINE Pay">💚 LINE Pay / 台灣行動支付</option>
                   <option value="SUICA - W">🐧 SUICA - W（自己）</option>
@@ -302,87 +296,87 @@
             </div>
 
             <!-- 品項清單明細動態表 -->
-            <div class="pt-2 border-t border-slate-100">
-              <div class="flex items-center justify-between mb-2">
-                <label class="text-xs font-bold text-slate-800">購買明細列表 (品項 / 數量 / 金額)</label>
-                <div class="flex items-center gap-2.5">
-                  <button type="button" onclick="sortFormItemsByName()" class="text-xs text-slate-600 hover:text-rose-600 font-medium flex items-center gap-1 bg-slate-100 hover:bg-rose-50 px-2 py-0.5 rounded-md transition">
+            <div class="pt-1.5 border-t border-slate-100">
+              <div class="flex items-center justify-between mb-1.5">
+                <label class="text-[11px] font-bold text-slate-800">購買明細列表 (品項 / 數量 / 金額)</label>
+                <div class="flex items-center gap-2">
+                  <button type="button" onclick="sortFormItemsByName()" class="text-[11px] text-slate-600 hover:text-rose-600 font-medium flex items-center gap-1 bg-slate-100 hover:bg-rose-50 px-2 py-0.5 rounded-md transition">
                     <i data-lucide="arrow-up-down" class="w-3 h-3"></i> 依品名排序
                   </button>
-                  <button type="button" onclick="addReceiptItemRow()" class="text-xs text-rose-600 hover:text-rose-700 font-semibold flex items-center gap-1">
+                  <button type="button" onclick="addReceiptItemRow()" class="text-[11px] text-rose-600 hover:text-rose-700 font-semibold flex items-center gap-1">
                     <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> 新增品項
                   </button>
                 </div>
               </div>
 
-              <!-- 明細容器 (完整展開不需內部滑動) -->
-              <div id="itemsContainer" class="space-y-2">
+              <!-- 明細容器 (多品項時僅品項列表本身捲動，讓下方金額與儲存按鈕永遠留在畫面內) -->
+              <div id="itemsContainer" class="space-y-1.5 lg:max-h-[210px] lg:overflow-y-auto lg:pr-0.5">
                 <!-- 動態插入品項 -->
               </div>
             </div>
 
             <!-- 總計計算 -->
-            <div id="totalAmountBox" class="bg-rose-50/70 p-3 rounded-xl border border-rose-100 flex items-center justify-between transition">
+            <div id="totalAmountBox" class="bg-rose-50/70 px-3 py-2 rounded-xl border border-rose-100 flex items-center justify-between transition">
               <div>
                 <span id="totalAmountLabel" class="text-xs text-rose-800 font-semibold">總金額 (含稅 JPY)</span>
-                <div id="formTwdSubtext" class="text-xs text-slate-500">自動換算約 <span id="formConvertedTwd" class="font-bold text-rose-600">NT$ 0</span></div>
+                <div id="formTwdSubtext" class="text-[11px] text-slate-500">自動換算約 <span id="formConvertedTwd" class="font-bold text-rose-600">NT$ 0</span></div>
               </div>
               <div class="flex items-center gap-1">
                 <span id="totalSignPrefix" class="text-sm font-bold text-rose-800">¥</span>
-                <input type="number" id="totalAmountYen" step="any" min="0" placeholder="0" class="w-28 text-right font-bold text-lg text-rose-700 bg-white border border-rose-200 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-rose-400">
+                <input type="number" id="totalAmountYen" step="any" min="0" placeholder="0" class="w-24 text-right font-bold text-base text-rose-700 bg-white border border-rose-200 px-2 py-0.5 rounded focus:outline-none focus:ring-2 focus:ring-rose-400">
               </div>
             </div>
 
             <!-- 退稅與記帳APP同步選項 -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-              <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-emerald-50/50 cursor-pointer transition">
-                <input type="checkbox" id="isTaxFree" onchange="toggleTaxRefundFieldsRow()" class="w-4 h-4 accent-emerald-600 rounded">
-                <span class="text-xs font-semibold text-slate-700">🏷️ 已辦理退稅 (Tax-Free)</span>
+            <div class="grid grid-cols-2 gap-2">
+              <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-emerald-50/50 cursor-pointer transition">
+                <input type="checkbox" id="isTaxFree" onchange="toggleTaxRefundFieldsRow()" class="w-3.5 h-3.5 accent-emerald-600 rounded">
+                <span class="text-[11px] font-semibold text-slate-700">🏷️ 已辦理退稅</span>
               </label>
-              <label class="flex items-center gap-2 p-2.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-blue-50/50 cursor-pointer transition">
-                <input type="checkbox" id="syncedToApp" class="w-4 h-4 accent-blue-600 rounded">
-                <span class="text-xs font-semibold text-slate-700">📱 已記帳到記帳APP</span>
+              <label class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-blue-50/50 cursor-pointer transition">
+                <input type="checkbox" id="syncedToApp" class="w-3.5 h-3.5 accent-blue-600 rounded">
+                <span class="text-[11px] font-semibold text-slate-700">📱 已記帳到APP</span>
               </label>
             </div>
 
             <!-- 事後退稅金額與分攤設定 (勾選退稅或有填入金額時顯示) -->
-            <div id="taxRefundFieldsRow" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-emerald-50/60 border border-emerald-200">
+            <div id="taxRefundFieldsRow" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-2 p-2.5 rounded-xl bg-emerald-50/60 border border-emerald-200">
               <div>
-                <label class="block text-xs font-semibold text-emerald-800 mb-1">💴 機場 / 事後實領退稅 (JPY，選填)</label>
-                <input type="number" id="receiptTaxRefundYen" min="0" step="1" placeholder="例：873" class="w-full text-xs px-3 py-2 border border-emerald-200 bg-white rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none font-mono font-semibold text-emerald-800">
+                <label class="block text-[11px] font-semibold text-emerald-800 mb-0.5">💴 實領退稅 (JPY)</label>
+                <input type="number" id="receiptTaxRefundYen" min="0" step="1" placeholder="例：873" class="w-full text-xs px-2.5 py-1 border border-emerald-200 bg-white rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none font-mono font-semibold text-emerald-800">
               </div>
               <div>
-                <label class="block text-xs font-semibold text-emerald-800 mb-1">📊 代購分帳退稅分攤方式</label>
-                <select id="receiptTaxRefundMode" class="w-full text-xs px-3 py-2 border border-emerald-200 bg-white rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none font-medium text-slate-700">
-                  <option value="proportional">品項為含稅價 → 按金額比例扣還購買人</option>
-                  <option value="tax_item">只折抵「消費稅」品項（如唐吉訶德）</option>
-                  <option value="exclude">品項已寫未稅價 → 不重複扣購買人</option>
+                <label class="block text-[11px] font-semibold text-emerald-800 mb-0.5">📊 退稅分攤方式</label>
+                <select id="receiptTaxRefundMode" class="w-full text-xs px-2 py-1 border border-emerald-200 bg-white rounded-lg focus:ring-2 focus:ring-emerald-500 focus:outline-none font-medium text-slate-700">
+                  <option value="proportional">品項為含稅價 → 按比例扣還</option>
+                  <option value="tax_item">只折抵「消費稅」品項</option>
+                  <option value="exclude">品項已寫未稅價 → 不重扣</option>
                 </select>
               </div>
             </div>
 
             <!-- 備註說明 & 中信請款台幣與海外手續費 -->
-            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-2">
               <div class="sm:col-span-2">
-                <label class="block text-xs font-semibold text-slate-700 mb-1">備註 / 旅遊標籤 (選填)</label>
-                <input type="text" id="receiptNotes" placeholder="例：晴空塔伴手禮、退稅5%、宵夜" class="w-full text-xs px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                <label class="block text-[11px] font-semibold text-slate-700 mb-0.5">備註 / 旅遊標籤</label>
+                <input type="text" id="receiptNotes" placeholder="例：晴空塔伴手禮、宵夜" class="w-full text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-rose-500 focus:outline-none">
               </div>
               <div>
-                <label class="block text-xs font-semibold text-teal-700 mb-1">🏦 中信請款 (NT$)</label>
-                <input type="number" id="ctbcAmountTwd" min="0" step="any" placeholder="例：2515" class="w-full text-xs px-3 py-2 border border-teal-200 bg-teal-50/40 rounded-lg focus:ring-2 focus:ring-teal-500 focus:outline-none font-mono font-semibold text-teal-800">
+                <label class="block text-[11px] font-semibold text-teal-700 mb-0.5">🏦 中信請款</label>
+                <input type="number" id="ctbcAmountTwd" min="0" step="any" placeholder="NT$" class="w-full text-xs px-2 py-1.5 border border-teal-200 bg-teal-50/40 rounded-lg focus:ring-2 focus:ring-teal-500 focus:outline-none font-mono font-semibold text-teal-800">
               </div>
               <div>
-                <label class="block text-xs font-semibold text-amber-700 mb-1">💸 海外手續費 (NT$)</label>
-                <input type="number" id="ctbcFeeTwd" min="0" step="any" placeholder="例：38" class="w-full text-xs px-3 py-2 border border-amber-200 bg-amber-50/40 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none font-mono font-semibold text-amber-800">
+                <label class="block text-[11px] font-semibold text-amber-700 mb-0.5">💸 手續費</label>
+                <input type="number" id="ctbcFeeTwd" min="0" step="any" placeholder="NT$" class="w-full text-xs px-2 py-1.5 border border-amber-200 bg-amber-50/40 rounded-lg focus:ring-2 focus:ring-amber-500 focus:outline-none font-mono font-semibold text-amber-800">
               </div>
             </div>
 
             <!-- 送出按鈕 -->
-            <div class="flex gap-2 pt-2">
-              <button type="button" onclick="resetReceiptForm()" class="w-1/3 py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition">
+            <div class="flex gap-2 pt-1">
+              <button type="button" onclick="resetReceiptForm()" class="w-1/3 py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold transition">
                 清空重填
               </button>
-              <button type="submit" class="w-2/3 py-2.5 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-rose-200 transition flex items-center justify-center gap-1.5">
+              <button type="submit" class="w-2/3 py-2 px-3 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-semibold shadow-md shadow-rose-200 transition flex items-center justify-center gap-1.5">
                 <i data-lucide="check" class="w-4 h-4"></i>
                 <span id="submitBtnText">儲存這筆記帳</span>
               </button>
@@ -1860,11 +1854,11 @@
       const btnTwd = document.getElementById('btnCurrTwd');
       if (btnJpy && btnTwd) {
         if (curr === 'TWD') {
-          btnTwd.className = 'py-1.5 px-3 rounded-lg text-xs font-bold bg-teal-600 text-white shadow-xs transition';
-          btnJpy.className = 'py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-rose-600 transition';
+          btnTwd.className = 'py-1 px-1.5 rounded-lg text-[11px] font-bold bg-teal-600 text-white shadow-xs transition whitespace-nowrap';
+          btnJpy.className = 'py-1 px-1.5 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-rose-600 transition whitespace-nowrap';
         } else {
-          btnJpy.className = 'py-1.5 px-3 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-xs transition';
-          btnTwd.className = 'py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-teal-700 transition';
+          btnJpy.className = 'py-1 px-1.5 rounded-lg text-[11px] font-bold bg-white text-rose-600 shadow-xs transition whitespace-nowrap';
+          btnTwd.className = 'py-1 px-1.5 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-teal-700 transition whitespace-nowrap';
         }
       }
       document.querySelectorAll('.item-price').forEach(inp => {
@@ -1878,12 +1872,12 @@
       const btnExp = document.getElementById('btnTypeExpense');
       const btnRef = document.getElementById('btnTypeRefund');
       if (isRefund) {
-        btnRef.className = 'py-1.5 px-3 rounded-lg text-xs font-bold bg-emerald-600 text-white shadow-xs transition';
-        btnExp.className = 'py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-rose-600 transition';
+        btnRef.className = 'py-1 px-1.5 rounded-lg text-[11px] font-bold bg-emerald-600 text-white shadow-xs transition whitespace-nowrap';
+        btnExp.className = 'py-1 px-1.5 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-rose-600 transition whitespace-nowrap';
         document.getElementById('isTaxFree').checked = true;
       } else {
-        btnExp.className = 'py-1.5 px-3 rounded-lg text-xs font-bold bg-white text-rose-600 shadow-xs transition';
-        btnRef.className = 'py-1.5 px-3 rounded-lg text-xs font-semibold text-slate-500 hover:text-emerald-700 transition';
+        btnExp.className = 'py-1 px-1.5 rounded-lg text-[11px] font-bold bg-white text-rose-600 shadow-xs transition whitespace-nowrap';
+        btnRef.className = 'py-1 px-1.5 rounded-lg text-[11px] font-semibold text-slate-500 hover:text-emerald-700 transition whitespace-nowrap';
       }
       updateAmountBoxUI();
     }
@@ -1899,27 +1893,27 @@
 
       if (curr === 'TWD') {
         box.className = isRefund
-          ? 'bg-emerald-50/80 p-3 rounded-xl border border-emerald-200 flex items-center justify-between transition'
-          : 'bg-teal-50/80 p-3 rounded-xl border border-teal-200 flex items-center justify-between transition';
+          ? 'bg-emerald-50/80 px-3 py-2 rounded-xl border border-emerald-200 flex items-center justify-between transition'
+          : 'bg-teal-50/80 px-3 py-2 rounded-xl border border-teal-200 flex items-center justify-between transition';
         label.textContent = isRefund ? '退回 / 返金金額 (+ TWD)' : '總金額 (純台幣 TWD)';
         label.className = `text-xs font-semibold ${isRefund ? 'text-emerald-800' : 'text-teal-800'}`;
         sign.textContent = isRefund ? '+NT$' : 'NT$';
         sign.className = `text-sm font-bold ${isRefund ? 'text-emerald-700' : 'text-teal-700'}`;
-        input.className = `w-28 text-right font-bold text-lg bg-white border px-2 py-1 rounded focus:outline-none focus:ring-2 ${isRefund ? 'text-emerald-700 border-emerald-200 focus:ring-emerald-400' : 'text-teal-700 border-teal-200 focus:ring-teal-400'}`;
+        input.className = `w-24 text-right font-bold text-base bg-white border px-2 py-0.5 rounded focus:outline-none focus:ring-2 ${isRefund ? 'text-emerald-700 border-emerald-200 focus:ring-emerald-400' : 'text-teal-700 border-teal-200 focus:ring-teal-400'}`;
       } else if (isRefund) {
-        box.className = 'bg-emerald-50/80 p-3 rounded-xl border border-emerald-200 flex items-center justify-between transition';
+        box.className = 'bg-emerald-50/80 px-3 py-2 rounded-xl border border-emerald-200 flex items-center justify-between transition';
         label.textContent = '退稅領回 / 返金金額 (+ JPY)';
         label.className = 'text-xs text-emerald-800 font-semibold';
         sign.textContent = '+¥';
         sign.className = 'text-sm font-bold text-emerald-700';
-        input.className = 'w-28 text-right font-bold text-lg text-emerald-700 bg-white border border-emerald-200 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-emerald-400';
+        input.className = 'w-24 text-right font-bold text-base text-emerald-700 bg-white border border-emerald-200 px-2 py-0.5 rounded focus:outline-none focus:ring-2 focus:ring-emerald-400';
       } else {
-        box.className = 'bg-rose-50/70 p-3 rounded-xl border border-rose-100 flex items-center justify-between transition';
+        box.className = 'bg-rose-50/70 px-3 py-2 rounded-xl border border-rose-100 flex items-center justify-between transition';
         label.textContent = '總金額 (含稅 JPY)';
         label.className = 'text-xs text-rose-800 font-semibold';
         sign.textContent = '¥';
         sign.className = 'text-sm font-bold text-rose-800';
-        input.className = 'w-28 text-right font-bold text-lg text-rose-700 bg-white border border-rose-200 px-2 py-1 rounded focus:outline-none focus:ring-2 focus:ring-rose-400';
+        input.className = 'w-24 text-right font-bold text-base text-rose-700 bg-white border border-rose-200 px-2 py-0.5 rounded focus:outline-none focus:ring-2 focus:ring-rose-400';
       }
 
       if (subtext) {
