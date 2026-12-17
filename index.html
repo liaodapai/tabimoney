@@ -52,9 +52,12 @@
           <i data-lucide="receipt" class="w-5 h-5 sm:w-6 sm:h-6"></i>
         </div>
         <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v51</span></h1>
-            <span class="hidden sm:inline-block text-xs bg-rose-100 text-rose-700 font-medium px-2 py-0.5 rounded-full border border-rose-200 whitespace-nowrap">AI收據整理</span>
+          <div class="flex items-center gap-1.5 sm:gap-2 flex-wrap sm:flex-nowrap">
+            <h1 class="font-bold text-base sm:text-lg text-slate-900 tracking-tight truncate">TabiMoney <span class="text-[10px] font-normal text-slate-400">v52</span></h1>
+            <select id="tripSwitcher" onchange="handleTripSwitcherChange(this.value)" title="切換旅程帳本" class="text-xs bg-rose-50 hover:bg-rose-100 text-rose-700 font-semibold pl-2 pr-6 py-0.5 sm:py-1 rounded-full border border-rose-200 focus:outline-none focus:ring-2 focus:ring-rose-400 max-w-[140px] sm:max-w-[190px] truncate cursor-pointer transition">
+              <option value="default">✈️ 2026銀杏聖誕旅</option>
+              <option value="kanazawa-marathon">✈️ 金澤馬拉松之旅</option>
+            </select>
           </div>
           <p class="hidden sm:block text-xs text-slate-500 truncate">拍照收據 · 明細提取 · 日幣匯率自動折算</p>
         </div>
@@ -903,6 +906,47 @@
     </div>
   </div>
 
+  <!-- 旅程帳本管理 Modal -->
+  <div id="tripModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6 relative space-y-4 max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">✈️</span>
+          <h3 class="text-base font-bold text-slate-800">旅程帳本管理</h3>
+        </div>
+        <button type="button" onclick="closeTripModal()" class="text-slate-400 hover:text-slate-600">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <p class="text-xs text-slate-500 leading-relaxed shrink-0">
+        每趟旅程擁有獨立的收據明細、每日儲存點與 MOZE 匯出標籤，彼此完全隔離不互相干擾，並共用同一個 GitHub 雲端同步空間。
+      </p>
+
+      <!-- 新增旅程 -->
+      <div id="tripCreateBox" class="bg-rose-50/70 border border-rose-200 rounded-xl p-3.5 space-y-2.5 shrink-0">
+        <div class="text-xs font-bold text-rose-800">➕ 新增一趟旅程</div>
+        <div class="space-y-2">
+          <input type="text" id="newTripNameInput" placeholder="旅程名稱，例：2027北海道滑雪之旅" class="w-full text-xs px-3 py-2 bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-400">
+          <input type="text" id="newTripTagInput" placeholder="匯出 MOZE 標籤（選填，留空預設同旅程名稱）" class="w-full text-xs px-3 py-2 bg-white border border-rose-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-rose-400">
+          <button type="button" onclick="createNewTripFromModal()" class="w-full py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-semibold transition shadow-xs">
+            建立並切換到新旅程
+          </button>
+        </div>
+      </div>
+
+      <!-- 現有旅程列表 -->
+      <div class="space-y-2 overflow-y-auto flex-1 pr-0.5">
+        <div class="text-xs font-bold text-slate-600">已建立的旅程</div>
+        <div id="tripModalList" class="space-y-2"></div>
+      </div>
+
+      <div class="flex justify-end pt-2 border-t border-slate-100 shrink-0">
+        <button type="button" onclick="closeTripModal()" class="px-4 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-medium transition">關閉</button>
+      </div>
+    </div>
+  </div>
+
   <footer class="bg-white border-t border-slate-200 py-4 mt-8 text-center text-xs text-slate-400">
     <p>TabiMoney 日本旅行收據記帳本 · 資料保存在您的瀏覽器中，安全私密 · 搭配 AI 自動辨識整理</p>
   </footer>
@@ -912,12 +956,303 @@
 
   <!-- 應用程式邏輯 Script -->
   <script>
-    // 預設資料儲存 key
+    // 預設資料儲存 key 與多旅程帳本管理
     const STORAGE_KEY = 'tabimoney_japan_receipts_v1';
+    const TRIPS_META_KEY = 'tabimoney_trips_meta_v1';
+    const ACTIVE_TRIP_KEY = 'tabimoney_active_trip_id';
+    const TRIPS_GIST_FILENAME = 'tabimoney-trips.json';
+    const DEFAULT_TRIPS = [
+      { id: 'default', name: '2026銀杏聖誕旅', mozeTag: '2026銀杏聖誕旅', createdAt: '2026-11-01' },
+      { id: 'kanazawa-marathon', name: '金澤馬拉松之旅', mozeTag: '金澤馬拉松之旅', createdAt: '2026-12-17' }
+    ];
+    let tripsMeta = [];
+    let activeTripId = 'default';
     let receipts = [];
     let currentChartType = 'category';
     let chartInstance = null;
     let buyerViewMode = 'clean'; // 'clean' = 精簡截圖清單, 'full' = 完整收據對照
+
+    function getActiveTrip() {
+      return tripsMeta.find(t => t.id === activeTripId) || tripsMeta[0] || DEFAULT_TRIPS[0];
+    }
+
+    function getActiveStorageKey(tripId = activeTripId) {
+      return tripId === 'default' ? STORAGE_KEY : `tabimoney_trip_${tripId}`;
+    }
+
+    function getActiveGistFilename(tripId = activeTripId) {
+      return tripId === 'default' ? GIST_FILENAME : `tabimoney-trip-${tripId}.json`;
+    }
+
+    function getActiveDeletedIdsKey(tripId = activeTripId) {
+      return tripId === 'default' ? DELETED_IDS_KEY : `tabimoney_deleted_ids_${tripId}`;
+    }
+
+    function getActiveCheckpointPrefix(tripId = activeTripId) {
+      return tripId === 'default' ? CHECKPOINT_PREFIX : `tabimoney-checkpoint-${tripId}-`;
+    }
+
+    function getActiveLastCheckpointDateKey(tripId = activeTripId) {
+      return tripId === 'default' ? LAST_CHECKPOINT_DATE_KEY : `tabimoney_last_checkpoint_date_${tripId}`;
+    }
+
+    function isCheckpointFileForTrip(filename, tripId = activeTripId) {
+      if (!filename || !filename.endsWith('.json')) return false;
+      if (tripId === 'default') {
+        return /^tabimoney-checkpoint-\d{4}-\d{2}-\d{2}\.json$/.test(filename);
+      }
+      const prefix = getActiveCheckpointPrefix(tripId);
+      return filename.startsWith(prefix);
+    }
+
+    function loadTripsMeta() {
+      let saved = null;
+      try {
+        const raw = localStorage.getItem(TRIPS_META_KEY);
+        if (raw) saved = JSON.parse(raw);
+      } catch (e) {
+        saved = null;
+      }
+      if (Array.isArray(saved) && saved.length > 0) {
+        tripsMeta = saved.filter(t => t && t.id && t.name);
+        if (!tripsMeta.some(t => t.id === 'default')) {
+          tripsMeta.unshift({ ...DEFAULT_TRIPS[0] });
+        }
+      } else {
+        tripsMeta = DEFAULT_TRIPS.map(t => ({ ...t }));
+        saveTripsMeta();
+      }
+      const savedActive = localStorage.getItem(ACTIVE_TRIP_KEY);
+      activeTripId = (savedActive && tripsMeta.some(t => t.id === savedActive)) ? savedActive : 'default';
+      localStorage.setItem(ACTIVE_TRIP_KEY, activeTripId);
+    }
+
+    function saveTripsMeta() {
+      try {
+        localStorage.setItem(TRIPS_META_KEY, JSON.stringify(tripsMeta));
+        localStorage.setItem(ACTIVE_TRIP_KEY, activeTripId);
+      } catch (e) {
+        console.warn('Save trips meta failed:', e);
+      }
+    }
+
+    function mergeCloudTripsMeta(cloudTrips) {
+      if (!Array.isArray(cloudTrips) || cloudTrips.length === 0) return;
+      let changed = false;
+      cloudTrips.forEach(ct => {
+        if (!ct || !ct.id || !ct.name) return;
+        const idx = tripsMeta.findIndex(t => t.id === ct.id);
+        if (idx === -1) {
+          tripsMeta.push({ id: ct.id, name: ct.name, mozeTag: ct.mozeTag || ct.name, createdAt: ct.createdAt || getTodayDateStr() });
+          changed = true;
+        } else if (ct.name && tripsMeta[idx].name !== ct.name) {
+          tripsMeta[idx].name = ct.name;
+          tripsMeta[idx].mozeTag = ct.mozeTag || ct.name;
+          changed = true;
+        }
+      });
+      if (changed) {
+        saveTripsMeta();
+        renderTripSwitcher();
+      }
+    }
+
+    function renderTripSwitcher() {
+      const sel = document.getElementById('tripSwitcher');
+      if (!sel) return;
+      const ro = isReadOnlyMode();
+      let html = tripsMeta.map(t =>
+        `<option value="${escapeHtml(t.id)}">✈️ ${escapeHtml(t.name)}</option>`
+      ).join('');
+      if (!ro) {
+        html += `<option value="__new__">➕ 新增旅程...</option>`;
+        html += `<option value="__manage__">⚙️ 管理旅程...</option>`;
+      }
+      sel.innerHTML = html;
+      sel.value = activeTripId;
+    }
+
+    function handleTripSwitcherChange(val) {
+      if (val === '__new__' || val === '__manage__') {
+        const sel = document.getElementById('tripSwitcher');
+        if (sel) sel.value = activeTripId;
+        openTripModal(val === '__new__');
+        return;
+      }
+      if (val && val !== activeTripId) {
+        switchActiveTrip(val);
+      }
+    }
+
+    async function switchActiveTrip(tripId) {
+      const targetTrip = tripsMeta.find(t => t.id === tripId);
+      if (!targetTrip) return;
+
+      // 若正在編輯收據，先重置表單避免誤存到別的旅程
+      if (typeof editingReceiptId !== 'undefined' && editingReceiptId) {
+        if (typeof resetForm === 'function') resetForm();
+      }
+
+      activeTripId = tripId;
+      saveTripsMeta();
+      renderTripSwitcher();
+
+      // 重置篩選器與匯出標籤
+      ['filterDate', 'filterCategory', 'filterStatus', 'filterPayment', 'filterBuyer'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = 'all';
+      });
+      const searchEl = document.getElementById('searchInput');
+      if (searchEl) searchEl.value = '';
+      const mozeEl = document.getElementById('mozeTagInput');
+      if (mozeEl) mozeEl.value = targetTrip.mozeTag || targetTrip.name;
+
+      await loadReceiptsFromStorage();
+      updateDashboard();
+      renderReceiptTable();
+      if (typeof showToast === 'function') {
+        showToast(`✈️ 已切換至「${targetTrip.name}」（${receipts.length} 筆）`, 'info');
+      }
+
+      if (localStorage.getItem(GITHUB_TOKEN_KEY)) {
+        pullFromGist(true);
+      }
+    }
+
+    function openTripModal(focusNew = false) {
+      const modal = document.getElementById('tripModal');
+      if (!modal) return;
+      const createBox = document.getElementById('tripCreateBox');
+      if (createBox) createBox.classList.toggle('hidden', isReadOnlyMode());
+      renderTripModalList();
+      modal.classList.remove('hidden');
+      lucide.createIcons();
+      if (focusNew && !isReadOnlyMode()) {
+        setTimeout(() => document.getElementById('newTripNameInput')?.focus(), 50);
+      }
+    }
+
+    function closeTripModal() {
+      document.getElementById('tripModal')?.classList.add('hidden');
+    }
+
+    function renderTripModalList() {
+      const listEl = document.getElementById('tripModalList');
+      if (!listEl) return;
+      const ro = isReadOnlyMode();
+      listEl.innerHTML = tripsMeta.map(t => {
+        const isActive = t.id === activeTripId;
+        let count = 0;
+        try {
+          if (isActive) {
+            count = receipts.length;
+          } else {
+            const raw = localStorage.getItem(getActiveStorageKey(t.id));
+            if (raw) {
+              const arr = JSON.parse(raw);
+              if (Array.isArray(arr)) count = arr.length;
+            }
+          }
+        } catch (e) {}
+        return `
+          <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl border ${isActive ? 'bg-rose-50/70 border-rose-300' : 'bg-slate-50 border-slate-200'}">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-xs font-bold text-slate-800 truncate">✈️ ${escapeHtml(t.name)}</span>
+                ${isActive ? '<span class="text-[10px] bg-rose-600 text-white px-1.5 py-0.5 rounded-full font-medium shrink-0">使用中</span>' : ''}
+              </div>
+              <div class="text-[11px] text-slate-500 mt-0.5">本機 ${count} 筆 · MOZE 標籤：${escapeHtml(t.mozeTag || t.name)}</div>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              ${!isActive ? `<button type="button" onclick="switchActiveTrip('${escapeHtml(t.id)}'); closeTripModal();" class="text-[11px] bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 px-2 py-1 rounded-lg font-semibold transition">切換</button>` : ''}
+              ${!ro ? `<button type="button" onclick="renameTripPrompt('${escapeHtml(t.id)}')" class="text-[11px] bg-white hover:bg-slate-100 text-slate-600 border border-slate-200 px-2 py-1 rounded-lg transition">改名</button>` : ''}
+              ${(!ro && t.id !== 'default') ? `<button type="button" onclick="deleteTripPrompt('${escapeHtml(t.id)}')" class="text-[11px] bg-white hover:bg-red-50 text-red-600 border border-red-200 px-2 py-1 rounded-lg transition">刪除</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function createNewTripFromModal() {
+      if (isReadOnlyMode()) return;
+      const nameInput = document.getElementById('newTripNameInput');
+      const tagInput = document.getElementById('newTripTagInput');
+      const name = (nameInput?.value || '').trim();
+      const tag = (tagInput?.value || '').trim() || name;
+      if (!name) {
+        alert('請輸入旅程名稱！');
+        nameInput?.focus();
+        return;
+      }
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      const id = (slug ? `${slug}-${Date.now().toString(36)}` : `trip-${Date.now().toString(36)}`);
+      tripsMeta.push({ id, name, mozeTag: tag, createdAt: getTodayDateStr() });
+      saveTripsMeta();
+      if (nameInput) nameInput.value = '';
+      if (tagInput) tagInput.value = '';
+      renderTripSwitcher();
+      closeTripModal();
+      await switchActiveTrip(id);
+      syncTripsMetaToGist().catch(() => {});
+    }
+
+    async function renameTripPrompt(tripId) {
+      if (isReadOnlyMode()) return;
+      const trip = tripsMeta.find(t => t.id === tripId);
+      if (!trip) return;
+      const newName = window.prompt('請輸入新的旅程名稱：', trip.name);
+      if (!newName || !newName.trim()) return;
+      trip.name = newName.trim();
+      trip.mozeTag = trip.name;
+      saveTripsMeta();
+      renderTripSwitcher();
+      renderTripModalList();
+      if (tripId === activeTripId) {
+        const mozeEl = document.getElementById('mozeTagInput');
+        if (mozeEl) mozeEl.value = trip.mozeTag;
+      }
+      syncTripsMetaToGist().catch(() => {});
+    }
+
+    async function deleteTripPrompt(tripId) {
+      if (isReadOnlyMode() || tripId === 'default') return;
+      const trip = tripsMeta.find(t => t.id === tripId);
+      if (!trip) return;
+      if (!confirm(`確定要刪除旅程「${trip.name}」嗎？\n\n此操作會移除該旅程在本機的收據紀錄（其他旅程完全不受影響）。`)) return;
+      tripsMeta = tripsMeta.filter(t => t.id !== tripId);
+      localStorage.removeItem(getActiveStorageKey(tripId));
+      localStorage.removeItem(getActiveDeletedIdsKey(tripId));
+      localStorage.removeItem(getActiveLastCheckpointDateKey(tripId));
+      if (activeTripId === tripId) {
+        activeTripId = 'default';
+      }
+      saveTripsMeta();
+      renderTripSwitcher();
+      renderTripModalList();
+      await switchActiveTrip(activeTripId);
+      syncTripsMetaToGist().catch(() => {});
+    }
+
+    async function syncTripsMetaToGist() {
+      if (isReadOnlyMode()) return;
+      const token = localStorage.getItem(GITHUB_TOKEN_KEY);
+      if (!token) return;
+      const gistId = await findOrCreateGist(token);
+      if (!gistId) return;
+      await fetch(`https://api.github.com/gists/${gistId}`, {
+        method: 'PATCH',
+        headers: {
+          'Authorization': `token ${token}`,
+          'Accept': 'application/vnd.github.v3+json',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          files: {
+            [TRIPS_GIST_FILENAME]: { content: JSON.stringify(tripsMeta, null, 2) }
+          }
+        })
+      });
+    }
     let deductBuyerTaxRefund = true; // 購買人清單預設扣除機場已領退稅
 
     function setBuyerViewMode(mode) {
@@ -959,6 +1294,11 @@
         navigator.serviceWorker.register('./sw.js').catch(() => {});
       }
       const shareApplied = applyShareHashIfPresent();
+      loadTripsMeta();
+      renderTripSwitcher();
+      const activeTrip = getActiveTrip();
+      const initMozeTag = document.getElementById('mozeTagInput');
+      if (initMozeTag && activeTrip) initMozeTag.value = activeTrip.mozeTag || activeTrip.name;
       initChart();
       await loadReceiptsFromStorage();
       applyReadonlyModeUI();
@@ -1000,13 +1340,22 @@
 
     // 載入與儲存 LocalStorage
     async function loadReceiptsFromStorage() {
-      const saved = localStorage.getItem(STORAGE_KEY);
+      const storageKey = getActiveStorageKey();
+      const saved = localStorage.getItem(storageKey);
       if (saved) {
         try {
-          receipts = JSON.parse(saved);
+          const parsed = JSON.parse(saved);
+          receipts = Array.isArray(parsed) ? parsed : [];
         } catch (e) {
           receipts = [];
         }
+      } else {
+        receipts = [];
+      }
+
+      // 非預設旅程（例如「金澤馬拉松之旅」或新建立旅程）保持乾淨空白帳本，不載入舊旅程預設收據或範例
+      if (activeTripId !== 'default') {
+        return;
       }
 
       // 自動從伺服器同步最新的收據紀錄 (例如 AI 剛剛為您辨識存入的)
@@ -1091,18 +1440,19 @@
     }
 
     function saveReceiptsToStorage() {
+      const storageKey = getActiveStorageKey();
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(receipts));
+        localStorage.setItem(storageKey, JSON.stringify(receipts));
       } catch (err) {
         // 若超過瀏覽器 5MB 容量上限，先保留最新 2 筆圖片，清掉較舊的 image 與 images 陣列
         try {
           const slim = receipts.map((r, idx) => idx > 1 ? { ...r, image: '', images: [] } : r);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(slim));
+          localStorage.setItem(storageKey, JSON.stringify(slim));
         } catch (e2) {
           // 若依然超過，本機僅存文字明細 (圖片仍會同步至雲端 Gist)
           try {
             const textOnly = receipts.map(r => ({ ...r, image: '', images: [] }));
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(textOnly));
+            localStorage.setItem(storageKey, JSON.stringify(textOnly));
           } catch (e3) {
             console.warn('LocalStorage full:', e3);
           }
@@ -1145,6 +1495,7 @@
       if (btnApiKey) btnApiKey.classList.toggle('hidden', ro);
       if (btnBatch) btnBatch.classList.toggle('hidden', ro);
       if (btnCtbc) btnCtbc.classList.toggle('hidden', ro);
+      renderTripSwitcher();
     }
 
     function exitReadonlyModePrompt() {
@@ -1215,10 +1566,12 @@
     async function maybeCreateDailyCheckpoint(gistData, token, gistId, snapshotList, forceOverwrite = false) {
       if (isReadOnlyMode() || !token || !gistId || !Array.isArray(snapshotList) || snapshotList.length === 0) return false;
       const todayStr = getTodayDateStr();
-      const cpFilename = `${CHECKPOINT_PREFIX}${todayStr}.json`;
+      const cpPrefix = getActiveCheckpointPrefix();
+      const lastCpKey = getActiveLastCheckpointDateKey();
+      const cpFilename = `${cpPrefix}${todayStr}.json`;
       const existingFiles = gistData?.files || {};
       if (!forceOverwrite && existingFiles[cpFilename]) {
-        localStorage.setItem(LAST_CHECKPOINT_DATE_KEY, todayStr);
+        localStorage.setItem(lastCpKey, todayStr);
         return false;
       }
 
@@ -1226,6 +1579,7 @@
         [cpFilename]: {
           content: JSON.stringify({
             savedAt: new Date().toISOString(),
+            tripId: activeTripId,
             date: todayStr,
             count: snapshotList.length,
             data: snapshotList
@@ -1234,7 +1588,7 @@
       };
 
       const checkpointNames = Object.keys(existingFiles)
-        .filter(name => name.startsWith(CHECKPOINT_PREFIX) && name.endsWith('.json') && name !== cpFilename)
+        .filter(name => isCheckpointFileForTrip(name) && name !== cpFilename)
         .sort();
       while (checkpointNames.length >= MAX_DAILY_CHECKPOINTS) {
         const oldest = checkpointNames.shift();
@@ -1251,7 +1605,7 @@
         body: JSON.stringify({ files: filesPayload })
       });
       if (!patchRes.ok) throw new Error('建立每日儲存點失敗 (' + patchRes.status + ')');
-      localStorage.setItem(LAST_CHECKPOINT_DATE_KEY, todayStr);
+      localStorage.setItem(lastCpKey, todayStr);
       return true;
     }
 
@@ -1275,8 +1629,9 @@
         });
         if (!res.ok) throw new Error('讀取失敗 (' + res.status + ')');
         const gistData = await res.json();
+        const cpPrefix = getActiveCheckpointPrefix();
         const cpNames = Object.keys(gistData.files || {})
-          .filter(name => name.startsWith(CHECKPOINT_PREFIX) && name.endsWith('.json'))
+          .filter(name => isCheckpointFileForTrip(name))
           .sort((a, b) => b.localeCompare(a));
 
         if (cpNames.length === 0) {
@@ -1285,7 +1640,7 @@
         }
 
         box.innerHTML = cpNames.map(name => {
-          const dateLabel = name.slice(CHECKPOINT_PREFIX.length, -5);
+          const dateLabel = name.slice(cpPrefix.length, -5);
           return `
             <div class="flex items-center justify-between gap-2 bg-white px-2.5 py-1.5 rounded-lg border border-emerald-200">
               <span class="font-mono text-[11px] font-semibold text-slate-700">📅 ${escapeHtml(dateLabel)}</span>
@@ -1358,7 +1713,7 @@
         await maybeCreateDailyCheckpoint(gistData, token, gistId, receipts, false);
 
         receipts = restoredList;
-        localStorage.removeItem(DELETED_IDS_KEY);
+        localStorage.removeItem(getActiveDeletedIdsKey());
         saveReceiptsToStorage();
 
         const patchRes = await fetch(`https://api.github.com/gists/${gistId}`, {
@@ -1369,7 +1724,7 @@
             'Content-Type': 'application/json'
           },
           body: JSON.stringify({
-            files: { [GIST_FILENAME]: { content: JSON.stringify(receipts, null, 2) } }
+            files: { [getActiveGistFilename()]: { content: JSON.stringify(receipts, null, 2) } }
           })
         });
         if (!patchRes.ok) throw new Error('寫回雲端失敗 (' + patchRes.status + ')');
@@ -1388,7 +1743,7 @@
 
     function getDeletedIds() {
       try {
-        return JSON.parse(localStorage.getItem(DELETED_IDS_KEY) || '[]');
+        return JSON.parse(localStorage.getItem(getActiveDeletedIdsKey()) || '[]');
       } catch (e) { return []; }
     }
 
@@ -1396,7 +1751,7 @@
       const list = getDeletedIds();
       if (!list.includes(id)) {
         list.push(id);
-        localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(list.slice(-100)));
+        localStorage.setItem(getActiveDeletedIdsKey(), JSON.stringify(list.slice(-100)));
       }
     }
 
@@ -1502,7 +1857,7 @@
         });
         if (!r.ok) return null;
         const g = await r.json();
-        const f = g.files?.[GIST_FILENAME];
+        const f = g.files?.[getActiveGistFilename()];
         if (!f) return null;
         let txt = f.content;
         if (f.truncated && f.raw_url) {
@@ -1665,7 +2020,7 @@
         }
 
         if (restoredCount > 0) {
-          localStorage.setItem(DELETED_IDS_KEY, JSON.stringify(deletedList));
+          localStorage.setItem(getActiveDeletedIdsKey(), JSON.stringify(deletedList));
           receipts.sort((a, b) => (b.time || '').localeCompare(a.time || ''));
           saveReceiptsToStorage();
           await pushToGist(true);
@@ -1694,7 +2049,7 @@
       });
       if (!res.ok) throw new Error('GitHub 通行證密碼無效或網路錯誤 (' + res.status + ')');
       const gists = await res.json();
-      const found = gists.find(g => g.files && g.files[GIST_FILENAME]);
+      const found = gists.find(g => g.files && (g.files[GIST_FILENAME] || g.files[TRIPS_GIST_FILENAME]));
       if (found) {
         localStorage.setItem(GITHUB_GIST_ID_KEY, found.id);
         return found.id;
@@ -1727,14 +2082,26 @@
         });
         if (!res.ok) throw new Error('讀取雲端資料失敗 (' + res.status + ')');
         const gistData = await res.json();
-        const fileObj = gistData.files?.[GIST_FILENAME];
+        const tripsFileObj = gistData.files?.[TRIPS_GIST_FILENAME];
+        if (tripsFileObj) {
+          try {
+            const tripsRaw = await readGistFileContent(tripsFileObj);
+            mergeCloudTripsMeta(JSON.parse(tripsRaw));
+          } catch (e) {
+            console.warn('Parse cloud trips meta failed:', e);
+          }
+        }
+        const activeGistFile = getActiveGistFilename();
+        const fileObj = gistData.files?.[activeGistFile];
         if (fileObj) {
           const rawContent = await readGistFileContent(fileObj);
           const cloudReceipts = JSON.parse(rawContent);
           if (Array.isArray(cloudReceipts)) {
             // 以雲端 Gist 為最新權威狀態，確保刪除與修改能正確同步到所有裝置
             receipts = cloudReceipts;
-            localStorage.setItem('tabimoney_samples_initialized', 'true');
+            if (activeTripId === 'default') {
+              localStorage.setItem('tabimoney_samples_initialized', 'true');
+            }
             saveReceiptsToStorage();
             updateDashboard();
             renderReceiptTable();
@@ -1774,7 +2141,7 @@
             });
             if (preRes.ok) {
               const gistData = await preRes.json();
-              const fileObj = gistData.files?.[GIST_FILENAME];
+              const fileObj = gistData.files?.[getActiveGistFilename()];
               if (fileObj) {
                 const rawContent = await readGistFileContent(fileObj);
                 const cloudReceipts = JSON.parse(rawContent);
@@ -1808,8 +2175,11 @@
           description: 'TabiMoney 旅日收據記帳雲端同步資料 (私人)',
           public: false,
           files: {
-            [GIST_FILENAME]: {
+            [getActiveGistFilename()]: {
               content: JSON.stringify(receipts, null, 2)
+            },
+            [TRIPS_GIST_FILENAME]: {
+              content: JSON.stringify(tripsMeta, null, 2)
             }
           }
         };
@@ -3818,6 +4188,11 @@
     }
 
     function openExportModal() {
+      const activeTrip = getActiveTrip();
+      const mozeEl = document.getElementById('mozeTagInput');
+      if (mozeEl && activeTrip) {
+        mozeEl.value = activeTrip.mozeTag || activeTrip.name;
+      }
       const sel = document.getElementById('exportDateFilter');
       if (sel) {
         const onlyUnsynced = document.getElementById('exportOnlyUnsynced')?.checked;
